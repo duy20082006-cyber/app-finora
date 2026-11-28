@@ -74,12 +74,46 @@ ALLOWED_TABLES = {
 }
 
 def get_secret(name, default=None):
+    """Read Streamlit secrets first, then environment variables."""
     try:
-        return st.secrets[name]
+        value = st.secrets.get(name, None)
+        if value not in (None, ""):
+            return value
     except Exception:
-        return os.getenv(name, default)
+        pass
+    value = os.getenv(name)
+    return value if value not in (None, "") else default
 
-DATABASE_URL = get_secret("DATABASE_URL")
+
+def get_neon_database_url():
+    """
+    Accept common deployment formats:
+      DATABASE_URL = "postgresql://..."
+      NEON_DATABASE_URL = "postgresql://..."
+      [neon]
+      database_url = "postgresql://..."
+    """
+    candidates = [
+        get_secret("DATABASE_URL"),
+        get_secret("NEON_DATABASE_URL"),
+    ]
+    try:
+        neon_section = st.secrets.get("neon", {})
+        if hasattr(neon_section, "get"):
+            candidates.append(neon_section.get("database_url"))
+            candidates.append(neon_section.get("DATABASE_URL"))
+    except Exception:
+        pass
+
+    for candidate in candidates:
+        if isinstance(candidate, str):
+            candidate = candidate.strip().strip('"').strip("'")
+            if candidate.startswith(("postgresql://", "postgres://")):
+                return candidate
+    return None
+
+
+DATABASE_URL = get_neon_database_url()
 CLOUDINARY_CLOUD_NAME = get_secret("CLOUDINARY_CLOUD_NAME")
 CLOUDINARY_API_KEY = get_secret("CLOUDINARY_API_KEY")
 CLOUDINARY_API_SECRET = get_secret("CLOUDINARY_API_SECRET")
@@ -719,9 +753,21 @@ def auth_screen():
         st.caption("Mật khẩu tối thiểu 10 ký tự. Hãy dùng mật khẩu riêng, không tái sử dụng mật khẩu quan trọng.")
 
 if not DATABASE_URL:
-    st.error("Chưa cấu hình Neon DATABASE_URL.")
-    st.markdown("Tạo `.streamlit/secrets.toml` theo mẫu:")
-    st.code('DATABASE_URL = "postgresql://USER:PASSWORD@HOST-pooler.REGION.aws.neon.tech/DB?sslmode=require&channel_binding=require"')
+    st.error("FINANCELIFE chưa nhận được kết nối Neon (DATABASE_URL).")
+    st.markdown("### Nếu bạn đang chạy trên Streamlit Community Cloud")
+    st.markdown(
+        "1. Mở **Manage app → Settings → Secrets**.\\n"
+        "2. Dán cấu hình bên dưới, thay bằng Connection String thật lấy từ Neon.\\n"
+        "3. Nhấn **Save** rồi chọn **Reboot app**."
+    )
+    st.code(
+        'DATABASE_URL = "postgresql://USER:PASSWORD@YOUR-ENDPOINT-pooler.REGION.aws.neon.tech/DB?sslmode=require&channel_binding=require"',
+        language="toml"
+    )
+    st.markdown("### Nếu bạn chạy trên máy tính")
+    st.markdown("Tạo file `.streamlit/secrets.toml` trong thư mục dự án và dán cùng cấu hình trên.")
+    st.markdown("**Lấy Connection String:** Neon Dashboard → Project → Connect → bật Pooled connection → sao chép connection string.")
+    st.warning("Không dùng nguyên dòng mẫu USER/PASSWORD/HOST. Phải thay bằng thông tin thật của dự án Neon. Không gửi Connection String hoặc mật khẩu cho người khác.")
     st.stop()
 
 try:
@@ -729,9 +775,16 @@ try:
     initialize_neon_schema(DATABASE_URL)
     db_execute("SELECT 1 AS ok", fetch="one")
 except Exception as e:
-    st.error(f"Không thể khởi tạo hoặc kết nối Neon: {e}")
-    st.markdown("**Hãy kiểm tra `DATABASE_URL` trong Streamlit Secrets.**")
-    st.caption("Tài khoản Neon cần quyền CREATE TABLE, CREATE INDEX và ALTER TABLE trong database đã chọn.")
+    st.error("Không thể khởi tạo hoặc kết nối Neon.")
+    st.markdown("Kiểm tra lần lượt:")
+    st.markdown(
+        "- Connection String được sao chép đầy đủ từ Neon → **Connect**.\\n"
+        "- Đã thay USER, PASSWORD, HOST và DB bằng thông tin thật.\\n"
+        "- Mật khẩu có ký tự đặc biệt (`@`, `#`, `/`, `%`) đã được URL-encode.\\n"
+        "- Đã bật SSL (`sslmode=require`) và dùng đúng database.\\n"
+        "- Role Neon có quyền tạo bảng, index và cập nhật schema."
+    )
+    st.caption(f"Chi tiết kỹ thuật: {type(e).__name__}: {e}")
     st.stop()
 
 if "authenticated" not in st.session_state:
