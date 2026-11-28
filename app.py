@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 FINANCELIFE 3.0
-Streamlit + Turso Cloud (SQLite-compatible) + Email/Password Authentication + Cloudinary Images
+Streamlit + Turso Cloud + Personal Profile Code + Rule-based Finance Chatbox + Cloudinary Images
 Run: streamlit run app.py
 """
 
@@ -12,6 +12,7 @@ import sqlite3
 import json
 import secrets
 import hashlib
+import unicodedata
 from datetime import date, datetime, timedelta
 from io import BytesIO
 
@@ -412,7 +413,10 @@ def suggest_category_budgets(profile):
     }
     result = {cat: fixed_pool * weight for cat, weight in essential_weights.items()}
     result.update({cat: flexible_pool * weight for cat, weight in flexible_weights.items()})
-    return result, fixed_pool, flexible_pool, max(0.0, income - fixed_pool - flexible_pool)
+    family_support = safe_float(profile.get("family_support_monthly"))
+    if family_support > 0:
+        result["Hỗ trợ gia đình"] = family_support
+    return result, fixed_pool, flexible_pool, max(0.0, income - fixed_pool - flexible_pool - family_support)
 
 
 def save_tool_record(tool_key, title, payload):
@@ -441,6 +445,250 @@ def plot_line(df, x, y, title):
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       font=dict(family="Be Vietnam Pro"), margin=dict(l=8,r=8,t=50,b=8))
     st.plotly_chart(fig, use_container_width=True)
+
+def load_ai_chat_history(limit=40):
+    """Load chat messages only for the active personal profile."""
+    rows = db_select(
+        "tool_records", filters=[("eq", ("tool_key", "ai_chat_message"))],
+        order=("created_at", True), limit=limit
+    )
+    messages = []
+    for row in reversed(rows):
+        payload = row.get("payload") or {}
+        role = payload.get("role")
+        content = payload.get("content")
+        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
+            messages.append({"role": role, "content": content})
+    return messages
+
+def save_ai_chat_message(role, content):
+    """Persist a chat message in tool_records; insert_owned applies the active user_id."""
+    return insert_owned("tool_records", {
+        "tool_key": "ai_chat_message",
+        "title": f"Chat {role} {datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')}",
+        "payload": {"role": role, "content": str(content)},
+        "created_at": datetime.now().isoformat(timespec="microseconds"),
+    })
+
+def clear_ai_chat_history():
+    rows = db_select("tool_records", filters=[("eq", ("tool_key", "ai_chat_message"))], limit=500)
+    for row in rows:
+        db_delete("tool_records", row["id"])
+
+
+def normalize_chat_text(value):
+    """Normalize Vietnamese text so the local intent matcher is accent-insensitive."""
+    value = unicodedata.normalize("NFD", str(value or "").lower())
+    value = "".join(ch for ch in value if unicodedata.category(ch) != "Mn")
+    return value.replace("đ", "d")
+
+
+def generate_local_financial_reply(question, profile, transactions, budgets, goals):
+    """Generate a transparent, rule-based reply from the active profile's own data.
+
+    This is not a generative AI model and does not call any external API.
+    """
+    today = date.today()
+    month_key = today.strftime("%Y-%m")
+    month_rows = [
+        row for row in (transactions or [])
+        if str(row.get("transaction_date") or "").startswith(month_key)
+    ]
+    month_income = sum(
+        safe_float(row.get("amount")) for row in month_rows
+        if str(row.get("kind") or "").lower() == "income"
+    )
+    month_expense = sum(
+        safe_float(row.get("amount")) for row in month_rows
+        if str(row.get("kind") or "").lower() == "expense"
+    )
+    expense_by_category = {}
+    income_by_category = {}
+    for row in month_rows:
+        kind = str(row.get("kind") or "").lower()
+        category = str(row.get("category") or "Khác")
+        amount = safe_float(row.get("amount"))
+        if kind == "expense":
+            expense_by_category[category] = expense_by_category.get(category, 0.0) + amount
+        elif kind == "income":
+            income_by_category[category] = income_by_category.get(category, 0.0) + amount
+
+    declared_income = safe_float(profile.get("monthly_income"))
+    fixed_expenses = safe_float(profile.get("fixed_expenses"))
+    variable_budget = safe_float(profile.get("variable_budget"))
+    family_support = safe_float(profile.get("family_support_monthly"))
+    debt_payment = safe_float(profile.get("monthly_debt_payment"))
+    debt_balance = safe_float(profile.get("debt_balance"))
+    savings_balance = safe_float(profile.get("savings_balance"))
+    emergency_fund = safe_float(profile.get("emergency_fund"))
+    dependents = int(safe_float(profile.get("dependents")))
+    children = int(safe_float(profile.get("children_count")))
+    family_status = str(profile.get("family_status") or "Chưa khai báo")
+    obligations = fixed_expenses + family_support + debt_payment
+
+    # Profile values are shown as estimates, never silently counted as real transactions.
+    actual_balance = month_income - month_expense
+    category_lines = sorted(expense_by_category.items(), key=lambda item: item[1], reverse=True)
+    budget_lines = []
+    for row in budgets or []:
+        category = str(row.get("category") or "Khác")
+        planned = safe_float(row.get("planned_amount"))
+        spent = expense_by_category.get(category, 0.0)
+        remaining = planned - spent
+        budget_lines.append((category, planned, spent, remaining))
+    budget_total = sum(line[1] for line in budget_lines)
+
+    goal_lines = []
+    for goal in goals or []:
+        target = safe_float(goal.get("target_amount"))
+        saved = safe_float(goal.get("saved_amount"))
+        remaining = max(target - saved, 0)
+        progress = (saved / target * 100) if target > 0 else 0
+        goal_lines.append((str(goal.get("name") or "Mục tiêu"), target, saved, remaining, progress))
+
+    question_norm = normalize_chat_text(question)
+
+    def common_summary():
+        lines = [f"**Tình hình tài chính tháng {today.strftime('%m/%Y')} của hồ sơ hiện tại**"]
+        lines.append(f"- Thu nhập đã ghi nhận: **{money(month_income)}**.")
+        lines.append(f"- Chi tiêu đã ghi nhận: **{money(month_expense)}**.")
+        lines.append(f"- Dòng tiền thực tế tạm tính: **{money(actual_balance)}**.")
+        if not month_rows:
+            lines.append("- Bạn chưa ghi nhận giao dịch trong tháng này; các số thực tế hiện bằng 0, không có nghĩa là bạn không có thu nhập hoặc chi phí.")
+        if declared_income > 0:
+            lines.append(f"- Thu nhập bình quân khai báo trong hồ sơ: **{money(declared_income)}/tháng** (mức tham khảo, không cộng vào giao dịch thực tế).")
+        lines.append(f"- Nghĩa vụ định kỳ đã khai báo (chi phí cố định + hỗ trợ gia đình + trả nợ): **{money(obligations)}/tháng**.")
+        if savings_balance or emergency_fund:
+            lines.append(f"- Tiết kiệm hiện có: **{money(savings_balance)}**; quỹ dự phòng: **{money(emergency_fund)}**.")
+        return "\n".join(lines)
+
+    if any(term in question_norm for term in ["xin chao", "chao ban", "hello", "ban oi"]) or question_norm.strip() in {"hi", "hey"} or question_norm.strip().startswith("hi "):
+        return (
+            "Chào bạn! Mình là **Trợ lý tài chính FINANCELIFE**. Mình phân tích dữ liệu bằng công thức và quy tắc có sẵn, không cần API key và không gửi dữ liệu sang dịch vụ AI bên ngoài.\n\n"
+            "Bạn có thể hỏi về tổng quan tài chính, thu nhập, chi tiêu, ngân sách, tiết kiệm, nợ hoặc nghĩa vụ gia đình. Ví dụ: **‘Tháng này tôi chi nhiều nhất vào khoản nào?’**"
+        )
+
+    if any(term in question_norm for term in ["ngan sach", "vuot muc", "han muc", "con lai bao nhieu", "budget"]):
+        if budget_lines:
+            lines = ["**Tình hình ngân sách tháng hiện tại**"]
+            for category, planned, spent, remaining in budget_lines:
+                if remaining < 0:
+                    status = f"đã vượt {money(abs(remaining))}"
+                else:
+                    status = f"còn {money(remaining)}"
+                lines.append(f"- **{category}:** đã chi {money(spent)} / hạn mức {money(planned)}; {status}.")
+            lines.append(f"\nTổng hạn mức đã lưu: **{money(budget_total)}**. Số liệu chi tiêu lấy từ các giao dịch bạn đã ghi trong tháng.")
+            return "\n".join(lines)
+        if declared_income > 0:
+            return (
+                "Bạn chưa lưu ngân sách cho tháng này. Dựa trên thu nhập bình quân đã khai báo "
+                f"({money(declared_income)}/tháng), quy tắc tham khảo 50/30/20 tương ứng là: "
+                f"50% nhu cầu thiết yếu **{money(declared_income * .5)}**, "
+                f"30% mong muốn cá nhân **{money(declared_income * .3)}**, "
+                f"20% tiết kiệm/trả nợ **{money(declared_income * .2)}**.\n\n"
+                "Đây chỉ là mốc tham khảo. Hãy ưu tiên điều chỉnh theo chi phí cố định, khoản trả nợ và hỗ trợ gia đình trong hồ sơ."
+            )
+        return "Mình chưa thấy ngân sách đã lưu hoặc thu nhập khai báo. Bạn hãy cập nhật Hồ sơ cá nhân, sau đó mở mục Ngân sách cá nhân để tạo hạn mức."
+
+    if any(term in question_norm for term in ["chi tieu", "khoan chi", "chi nhieu", "tieu nhieu", "danh muc chi", "tieu tien"]):
+        if not category_lines:
+            return f"{common_summary()}\n\nBạn chưa ghi nhận khoản chi nào trong tháng {today.strftime('%m/%Y')}. Hãy nhập chi tiêu ở mục **Chi tiêu của tôi** để mình xác định danh mục chi lớn nhất."
+        top_category, top_amount = category_lines[0]
+        lines = [f"**Phân tích chi tiêu tháng {today.strftime('%m/%Y')}**", f"- Tổng chi đã ghi nhận: **{money(month_expense)}**.", f"- Danh mục chi nhiều nhất: **{top_category} – {money(top_amount)}**.", "- Chi tiết theo danh mục:"]
+        for category, amount in category_lines[:8]:
+            share = amount / month_expense * 100 if month_expense else 0
+            lines.append(f"  - {category}: {money(amount)} ({share:.1f}% tổng chi).")
+        lines.append("\nGợi ý: kiểm tra các khoản chi lặp lại trong danh mục lớn nhất trước khi cắt giảm các nhu cầu thiết yếu.")
+        return "\n".join(lines)
+
+    if any(term in question_norm for term in ["tiet kiem", "muc tieu", "de danh", "tich luy"]):
+        if not goal_lines:
+            target_based_income = declared_income or month_income
+            suggestion = f"Nếu dùng 20% thu nhập làm mốc tham khảo, số tiền tiết kiệm là {money(target_based_income * .2)}/tháng." if target_based_income > 0 else "Bạn hãy khai báo thu nhập và tạo mục tiêu tiết kiệm để hệ thống tính số tiền cần dành ra."
+            return f"Tiền tiết kiệm hiện có trong hồ sơ: **{money(savings_balance)}**.\n\nBạn chưa tạo mục tiêu tiết kiệm nào. {suggestion}"
+        lines = ["**Tiến độ mục tiêu tiết kiệm**"]
+        for name, target, saved, remaining, progress in goal_lines[:10]:
+            lines.append(f"- **{name}:** đã có {money(saved)}/{money(target)} ({progress:.1f}%); còn thiếu {money(remaining)}.")
+        if declared_income > 0:
+            lines.append(f"\nThu nhập bình quân trong hồ sơ là {money(declared_income)}/tháng. Hãy chọn mức tiết kiệm phù hợp sau khi trừ chi phí thiết yếu, hỗ trợ gia đình và trả nợ.")
+        return "\n".join(lines)
+
+    if any(term in question_norm for term in ["gia dinh", "co con", "nguoi phu thuoc", "ho tro gia dinh", "con cai"]):
+        family_lines = ["**Các nghĩa vụ gia đình trong hồ sơ**", f"- Tình trạng gia đình: **{family_status}**.", f"- Số con: **{children}**.", f"- Số người phụ thuộc: **{dependents}**.", f"- Khoản hỗ trợ gia đình đã khai báo: **{money(family_support)}/tháng**.", f"- Chi phí cố định: **{money(fixed_expenses)}/tháng**.", f"- Trả nợ định kỳ: **{money(debt_payment)}/tháng**.", f"- Tổng nghĩa vụ định kỳ đã khai báo: **{money(obligations)}/tháng**."]
+        if declared_income > 0:
+            ratio = obligations / declared_income * 100
+            family_lines.append(f"- Các nghĩa vụ này tương đương **{ratio:.1f}% thu nhập bình quân**.")
+            if ratio >= 70:
+                family_lines.append("\nTỷ lệ nghĩa vụ đang ở mức cao so với thu nhập khai báo. Bạn nên rà soát các khoản không thiết yếu và giữ lại quỹ dự phòng trước khi đặt mục tiêu chi tiêu mới.")
+            elif ratio >= 45:
+                family_lines.append("\nNghĩa vụ chiếm phần đáng kể thu nhập. Nên ưu tiên lập ngân sách cho các khoản bắt buộc trước, rồi mới phân bổ phần còn lại.")
+            else:
+                family_lines.append("\nTheo dữ liệu khai báo, nghĩa vụ định kỳ chưa chiếm phần lớn thu nhập. Hãy tiếp tục đối chiếu với chi tiêu thực tế hàng tháng.")
+        return "\n".join(family_lines)
+
+    if any(term in question_norm for term in ["no", "vay", "tra no", "du no"]):
+        lines = ["**Tình hình nợ cá nhân**", f"- Tổng dư nợ khai báo: **{money(debt_balance)}**.", f"- Khoản trả nợ mỗi tháng: **{money(debt_payment)}**."]
+        if declared_income > 0:
+            debt_ratio = debt_payment / declared_income * 100
+            lines.append(f"- Khoản trả nợ tương đương **{debt_ratio:.1f}% thu nhập bình quân**.")
+            if debt_ratio > 35:
+                lines.append("\nKhoản trả nợ đang chiếm tỷ trọng tương đối cao. Hãy ưu tiên đảm bảo khoản trả tối thiểu đúng hạn và hạn chế phát sinh nợ mới.")
+            else:
+                lines.append("\nHãy tiếp tục theo dõi tỷ lệ trả nợ so với thu nhập và tránh vay thêm khi dòng tiền chưa ổn định.")
+        else:
+            lines.append("\nBạn hãy khai báo thu nhập bình quân để FINANCELIFE tính tỷ lệ trả nợ trên thu nhập.")
+        return "\n".join(lines)
+
+    if any(term in question_norm for term in ["quy du phong", "khan cap", "du phong"]):
+        monthly_need = fixed_expenses + family_support + debt_payment
+        target_low = monthly_need * 3
+        target_high = monthly_need * 6
+        return (
+            "**Đánh giá quỹ dự phòng**\n"
+            f"- Quỹ dự phòng hiện có: **{money(emergency_fund)}**.\n"
+            f"- Nghĩa vụ thiết yếu ước tính mỗi tháng (chi phí cố định + hỗ trợ gia đình + trả nợ): **{money(monthly_need)}**.\n"
+            f"- Mốc tham khảo 3–6 tháng: **{money(target_low)} – {money(target_high)}**.\n\n"
+            "Đây là mức tham khảo để lập kế hoạch, không phải yêu cầu bắt buộc. Nếu thu nhập không ổn định hoặc có người phụ thuộc, bạn có thể ưu tiên mục tiêu dự phòng cao hơn."
+        )
+
+    if any(term in question_norm for term in ["50/30/20", "phan bo", "chia thu nhap", "phan chia thu nhap"]):
+        income_base = declared_income or month_income
+        if income_base <= 0:
+            return "Mình chưa có thu nhập bình quân trong hồ sơ hoặc giao dịch thu trong tháng. Hãy khai báo thu nhập để tính phân bổ 50/30/20."
+        essential = income_base * .5
+        wants = income_base * .3
+        saving_debt = income_base * .2
+        return (
+            f"**Phân bổ tham khảo trên thu nhập {money(income_base)}/tháng**\n"
+            f"- 50% nhu cầu thiết yếu: **{money(essential)}**.\n"
+            f"- 30% mong muốn cá nhân: **{money(wants)}**.\n"
+            f"- 20% tiết kiệm/trả nợ: **{money(saving_debt)}**.\n\n"
+            f"Hồ sơ hiện khai báo chi phí cố định {money(fixed_expenses)}, hỗ trợ gia đình {money(family_support)} và trả nợ {money(debt_payment)} mỗi tháng. "
+            "Nếu tổng các khoản bắt buộc vượt mốc 50%, hãy điều chỉnh tỷ lệ theo hoàn cảnh thực tế thay vì cố áp dụng máy móc."
+        )
+
+    if any(term in question_norm for term in ["thu nhap", "nguon thu", "kiem duoc bao nhieu"]):
+        source = str(profile.get("income_source") or "Chưa khai báo")
+        stability = str(profile.get("income_stability") or "Chưa khai báo")
+        lines = ["**Thông tin thu nhập của hồ sơ**", f"- Thu nhập bình quân khai báo: **{money(declared_income)}/tháng**.", f"- Nguồn thu: **{source}**.", f"- Mức độ ổn định: **{stability}**.", f"- Tổng thu thực tế đã ghi nhận trong tháng: **{money(month_income)}**."]
+        if not any(row.get("kind") == "income" for row in month_rows):
+            lines.append("\nBạn chưa ghi nhận giao dịch thu nhập trong tháng. Số bình quân trong hồ sơ chỉ là thông tin nền.")
+        return "\n".join(lines)
+
+    # Default response: useful overview plus suggested questions within the implemented scope.
+    suggestions = [
+        "Tháng này tôi chi nhiều nhất vào khoản nào?",
+        "Ngân sách tháng này còn bao nhiêu?",
+        "Tôi nên phân bổ thu nhập theo 50/30/20 thế nào?",
+        "Quỹ dự phòng của tôi nên ở mức bao nhiêu?",
+        "Các khoản hỗ trợ gia đình chiếm bao nhiêu thu nhập?",
+        "Tiến độ mục tiêu tiết kiệm của tôi ra sao?",
+    ]
+    return (
+        f"{common_summary()}\n\n"
+        "Mình hiện trả lời theo các nhóm nội dung đã lập trình sẵn, không tự tạo kiến thức ngoài dữ liệu. "
+        "Bạn thử hỏi một trong các câu sau nhé:\n" + "\n".join(f"- {item}" for item in suggestions)
+    )
 
 PROFILE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 32 chars; 16 chars = 80 bits
 
@@ -573,6 +821,9 @@ CREATE TABLE IF NOT EXISTS profiles (
     income_source TEXT,
     income_stability TEXT,
     dependents INTEGER NOT NULL DEFAULT 0,
+    family_status TEXT NOT NULL DEFAULT 'Chưa khai báo',
+    children_count INTEGER NOT NULL DEFAULT 0,
+    family_support_monthly REAL NOT NULL DEFAULT 0,
     monthly_income REAL NOT NULL DEFAULT 0,
     fixed_expenses REAL NOT NULL DEFAULT 0,
     variable_budget REAL NOT NULL DEFAULT 0,
@@ -718,6 +969,28 @@ def initialize_database_schema():
             pass
 
 
+def ensure_profile_family_columns():
+    """Add family-context fields to older profile databases without losing existing data."""
+    required_columns = {
+        "family_status": "TEXT NOT NULL DEFAULT 'Chưa khai báo'",
+        "children_count": "INTEGER NOT NULL DEFAULT 0",
+        "family_support_monthly": "REAL NOT NULL DEFAULT 0",
+    }
+    try:
+        rows = db_execute("PRAGMA table_info(profiles)", fetch="all")
+        existing = {str(row.get("name")) for row in rows}
+    except Exception:
+        existing = set()
+    for column, definition in required_columns.items():
+        if column in existing:
+            continue
+        try:
+            db_execute(f'ALTER TABLE profiles ADD COLUMN "{column}" {definition}')
+        except Exception as exc:
+            # Another app worker may have applied the migration concurrently.
+            if "duplicate column" not in str(exc).lower() and "already exists" not in str(exc).lower():
+                raise
+
 def ensure_budgets_table():
     """Repair older databases where the budgets table was not created."""
     db_execute("""CREATE TABLE IF NOT EXISTS budgets (
@@ -740,6 +1013,7 @@ def ensure_database_schema_once():
     """Create and verify database tables once per running Streamlit server."""
     initialize_database_schema()
     ensure_budgets_table()
+    ensure_profile_family_columns()
     return True
 
 # =========================================================
@@ -879,7 +1153,8 @@ NAV_GROUPS = [
         ("▣  Công việc Freelancer", "💼 Freelancer Workspace"),
     ]),
     ("PHÂN TÍCH & CÔNG CỤ", [
-        ("⌁  Phân tích tài chính", "🤖 AI Financial Assistant"),
+        ("⌁  Phân tích tài chính", "🤖 Phân tích tình hình tài chính"),
+        ("✧  Chatbox trợ lý tài chính", "💬 Trợ lý tài chính"),
         ("∑  Tổng hợp 7 công cụ", "— 7 CÔNG CỤ TÀI CHÍNH —"),
         ("◷  Tính giá dịch vụ", "⏱️ Rate Calculator"),
         ("▤  Ước tính thuế cá nhân", "🧾 Thuế TNCN Freelancer"),
@@ -969,7 +1244,7 @@ st.divider()
 
 PAGE_GUIDES = {
     "🏠 Dashboard": ("Hệ thống tự lấy giao dịch, ngân sách và mục tiêu đã lưu; không cần nhập lại ở trang này.", "Hiển thị riêng số liệu thực tế từ giao dịch và số liệu ước tính từ hồ sơ để tránh nhầm lẫn."),
-    "👤 Hồ sơ tài chính cá nhân": ("Khai báo một lần các mức bình quân: thu nhập, chi phí cố định, ngân sách linh hoạt, nợ và tiền tiết kiệm.", "Tự điền dữ liệu nền cho các công cụ; không tự tạo giao dịch thu/chi để tránh tính trùng."),
+    "👤 Hồ sơ tài chính cá nhân": ("Khai báo một lần các mức bình quân, tình trạng gia đình, số con, người phụ thuộc và khoản hỗ trợ gia đình nếu có.", "Tự điền dữ liệu nền cho các công cụ và phân tích nghĩa vụ tài chính cá nhân phù hợp với hoàn cảnh gia đình."),
     "💰 Ghi nhận thu nhập": ("Tên khoản thu, số tiền, nguồn thu và ngày nhận.", "Tổng thu theo tháng, theo nguồn thu và dòng tiền cá nhân."),
     "🧾 Ghi nhận chi tiêu": ("Tên khoản chi, số tiền, danh mục và ngày chi.", "Tổng chi theo tháng, theo danh mục và mức sử dụng ngân sách."),
     "📚 Lịch sử thu – chi": ("Khoảng thời gian, loại giao dịch hoặc danh mục muốn xem.", "Danh sách giao dịch và tổng thu – chi theo bộ lọc."),
@@ -978,7 +1253,8 @@ PAGE_GUIDES = {
     "📅 Financial Calendar": ("Ngày đến hạn, loại sự kiện, số tiền và ghi chú.", "Danh sách việc tài chính sắp tới để bạn chủ động chuẩn bị."),
     "🏆 Saving Challenge": ("Tên thử thách, số tiền mục tiêu và thời gian thực hiện.", "Tiến độ thực hiện thử thách tiết kiệm."),
     "💼 Freelancer Workspace": ("Khách hàng, dự án, giá trị công việc và khoản đã nhận.", "Tổng giá trị dự án, doanh thu đã nhận và khoản còn phải thu."),
-    "🤖 AI Financial Assistant": ("Hồ sơ, thu nhập, chi tiêu, ngân sách, nợ và tiết kiệm bạn đã khai báo.", "Tỷ lệ chi tiêu, thặng dư ước tính, quỹ dự phòng và gợi ý hành động theo quy tắc."),
+    "🤖 Phân tích tình hình tài chính": ("Hồ sơ, thu nhập, chi tiêu, ngân sách, nợ, tiết kiệm và thông tin gia đình.", "Tỷ lệ chi tiêu, thặng dư ước tính, quỹ dự phòng và gợi ý hành động theo quy tắc."),
+    "💬 Trợ lý tài chính": ("Câu hỏi của bạn về thu nhập, chi tiêu, ngân sách, tiết kiệm, nợ hoặc nghĩa vụ gia đình.", "Phân tích theo quy tắc có sẵn từ dữ liệu của hồ sơ đang mở; không cần API key và không gửi dữ liệu ra dịch vụ AI bên ngoài."),
     "⏱️ Rate Calculator": ("Thu nhập mong muốn, số giờ làm việc, chi phí và ngày làm việc.", "Giá dịch vụ gợi ý theo giờ, ngày và dự án."),
     "🧾 Thuế TNCN Freelancer": ("Doanh thu, khoản giảm trừ và các giả định cần thiết.", "Số thuế ước tính và thu nhập còn lại theo dữ liệu nhập."),
     "🫙 Chia dòng tiền": ("Số tiền nhận được và tỷ lệ hoặc số tiền muốn phân bổ.", "Số tiền dành cho từng quỹ cá nhân."),
@@ -1007,12 +1283,13 @@ if page == "📘 Giới thiệu & Hướng dẫn":
 
     st.markdown("### 2. Bạn cần nhập những thông tin nào?")
     input_sections = [
-        ["Hồ sơ cá nhân", "Nghề nghiệp, nguồn thu nhập, mức thu nhập dự kiến, chi phí cố định, khoản nợ và số tiền tiết kiệm hiện có."],
+        ["Hồ sơ cá nhân", "Nghề nghiệp, thu nhập, chi phí, nợ, tiết kiệm, tình trạng gia đình, số con, người phụ thuộc và khoản hỗ trợ gia đình nếu có."],
         ["Thu nhập", "Mỗi khoản tiền nhận được: lương, làm thêm, kinh doanh, freelance hoặc nguồn thu khác."],
         ["Chi tiêu", "Mỗi khoản tiền đã sử dụng: ăn uống, nhà ở, đi lại, học tập, mua sắm, giải trí và các khoản khác."],
         ["Ngân sách", "Số tiền tối đa bạn dự định chi trong tháng cho từng danh mục."],
         ["Mục tiêu tiết kiệm cá nhân", "Tên mục tiêu, số tiền cần có, số tiền đã dành dụm và thời hạn mong muốn."],
         ["Công việc cá nhân", "Thông tin khách hàng, dự án, giá trị công việc và số tiền đã nhận nếu bạn làm Freelancer."],
+        ["Chatbox trợ lý tài chính", "Câu hỏi của bạn; app đối chiếu với dữ liệu hồ sơ bằng các quy tắc lập trình sẵn và không gửi dữ liệu ra dịch vụ AI bên ngoài."],
     ]
     st.table(pd.DataFrame(input_sections, columns=["Phân mục", "Thông tin người dùng tự nhập"]))
 
@@ -1021,17 +1298,19 @@ if page == "📘 Giới thiệu & Hướng dẫn":
         ["Tổng quan tháng", "Tổng thu nhập, tổng chi tiêu, số tiền còn lại và tiến độ mục tiêu."],
         ["Theo dõi ngân sách", "So sánh ngân sách bạn đặt ra với số tiền đã chi thực tế ở từng danh mục."],
         ["Phân tích cá nhân", "Tính tỷ lệ chi tiêu, thặng dư ước tính, quỹ dự phòng và chỉ ra danh mục chi lớn."],
-        ["Gợi ý hành động", "Đưa ra gợi ý dựa trên thu nhập, chi tiêu, khoản nợ, quỹ dự phòng và mục tiêu mà bạn khai báo."],
+        ["Gợi ý hành động", "Đưa ra gợi ý dựa trên thu nhập, chi tiêu, khoản nợ, tình trạng gia đình, số người phụ thuộc, quỹ dự phòng và mục tiêu."],
+        ["Chatbox trợ lý tài chính", "Giải thích số liệu và trả lời các câu hỏi phổ biến bằng tiếng Việt dựa trên công thức và quy tắc tích hợp trong app."],
     ]
     st.table(pd.DataFrame(result_sections, columns=["Kết quả", "Cách hệ thống sử dụng dữ liệu"]))
 
     st.markdown("### 4. Quy trình sử dụng đơn giản")
     steps = [
         ("Bước 1 – Tạo hồ sơ", "Tạo hồ sơ cá nhân và lưu lại mã hồ sơ được cấp."),
-        ("Bước 2 – Khai báo hồ sơ", "Nhập tình hình tài chính ban đầu của bản thân."),
+        ("Bước 2 – Khai báo hồ sơ", "Nhập tình hình tài chính, tình trạng gia đình, người phụ thuộc và khoản hỗ trợ gia đình nếu có."),
         ("Bước 3 – Ghi chép mỗi ngày", "Thêm khoản thu nhập và chi tiêu ngay khi phát sinh."),
         ("Bước 4 – Lập kế hoạch", "Đặt ngân sách tháng và mục tiêu tiết kiệm."),
         ("Bước 5 – Xem kết quả", "Mở Tổng quan hoặc Phân tích tài chính để xem báo cáo được tính từ dữ liệu đã nhập."),
+        ("Bước 6 – Hỏi trợ lý tài chính", "Mở Chatbox trợ lý tài chính và đặt câu hỏi về số liệu đã khai báo; dữ liệu được xử lý trong ứng dụng, không cần API key."),
     ]
     for title, detail in steps:
         with st.container(border=True):
@@ -1049,13 +1328,14 @@ if page == "📘 Giới thiệu & Hướng dẫn":
         ["Pandas", "Tổng hợp thu nhập, chi tiêu và ngân sách."],
         ["Plotly", "Trực quan hóa kết quả bằng biểu đồ."],
         ["Turso", "Lưu trữ trực tuyến dữ liệu riêng của từng hồ sơ cá nhân."],
+        ["Bộ quy tắc Python", "Phân loại câu hỏi phổ biến và tạo phản hồi dựa trên dữ liệu tài chính của hồ sơ đang mở; không cần API key."],
         ["Mã hồ sơ", "Mã truy cập ngẫu nhiên; cơ sở dữ liệu chỉ lưu khóa tra cứu đã băm."],
     ]
     st.table(pd.DataFrame(tech, columns=["Công nghệ", "Vai trò"]))
 
     st.markdown("### 7. Đoạn giới thiệu để trình bày với giảng viên")
     st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo hồ sơ riêng bằng mã truy cập và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của hồ sơ đang mở, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. Dữ liệu của các tài khoản được lưu riêng trên Turso Cloud, vì vậy mỗi người chỉ xem được kết quả từ thông tin do chính mình nhập.")
-    st.caption("Phần phân tích sử dụng công thức và quy tắc được lập trình sẵn; không phải chatbot AI tạo sinh hoặc mô hình học máy.")
+    st.caption("Cả mục Phân tích tài chính và Chatbox trợ lý tài chính đều xử lý dữ liệu bằng công thức/quy tắc Python tích hợp sẵn. Chatbox không phải mô hình AI tạo sinh, không cần API key và không gửi dữ liệu ra dịch vụ bên ngoài.")
 
 # =========================================================
 # DASHBOARD
@@ -1278,7 +1558,7 @@ elif page == "📊 Ngân sách cá nhân":
     heading("Ngân sách cá nhân theo tháng", "FINANCELIFE lấy thu nhập, chi phí cố định và ngân sách linh hoạt từ Hồ sơ cá nhân để gợi ý hạn mức ban đầu. Bạn chỉ cần kiểm tra và điều chỉnh.")
     month_date = st.date_input("Tháng áp dụng", value=date.today().replace(day=1), key="personal_budget_month")
     budget_month = month_date.strftime("%Y-%m")
-    categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Khác"]
+    categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Hỗ trợ gia đình", "Khác"]
     try:
         old_rows = db_select("budgets", filters=[("eq", ("budget_month", budget_month))], order=("category", False), limit=300)
         old_map = {r.get("category"): safe_float(r.get("planned_amount")) for r in old_rows}
@@ -1303,7 +1583,8 @@ elif page == "📊 Ngân sách cá nhân":
         c3.metric("Quỹ chi linh hoạt gợi ý", money(suggested_flexible))
         c4.metric("Phần còn lại cho tiết kiệm/trả nợ", money(suggested_savings))
         st.caption("Mặc định: chi phí cố định và ngân sách linh hoạt lấy từ hồ sơ. Nếu bạn chưa nhập hai mục này, hệ thống tạm gợi ý lần lượt 50% và 30% thu nhập; phần còn lại là mức tham khảo cho tiết kiệm/trả nợ.")
-        if profile_income > 0 and suggested_fixed + suggested_flexible > profile_income:
+        profile_family_support = safe_float(active_profile.get("family_support_monthly"))
+        if profile_income > 0 and suggested_fixed + suggested_flexible + profile_family_support > profile_income:
             st.warning("Tổng chi phí cố định và ngân sách linh hoạt trong hồ sơ đang cao hơn thu nhập bình quân. Hãy điều chỉnh hai mức này hoặc giảm ngân sách từng danh mục trước khi lưu.")
 
         default_budget = pd.DataFrame([
@@ -1566,157 +1847,309 @@ elif page == "🏆 Saving Challenge":
         notify_error("Không tải được thử thách",e)
 
 # =========================================================
-# AI FINANCIAL ASSISTANT - RULE-BASED, NO API CLAIM
+# FINANCIAL ANALYSIS PAGE - RULE-BASED
 # =========================================================
-elif page == "🤖 AI Financial Assistant":
-    heading("Phân tích tình hình tài chính", "Sử dụng thông tin hồ sơ và các giao dịch bạn đã nhập để tính toán một số chỉ số và đưa ra gợi ý cơ bản.")
-    st.info("Cách hoạt động: hệ thống áp dụng công thức và ngưỡng phân tích đã lập trình sẵn trên dữ liệu của bạn. Đây là phân tích theo quy tắc, không phải chatbot AI tạo sinh.")
+elif page == "🤖 Phân tích tình hình tài chính":
+    heading(
+        "Phân tích tình hình tài chính",
+        "Tổng hợp hồ sơ cá nhân và giao dịch đã ghi nhận. Các kết quả được ghi rõ nguồn dữ liệu để bạn dễ đối chiếu."
+    )
+    st.info(
+        "FINANCELIFE chỉ phân tích những thông tin bạn đã khai báo hoặc ghi nhận. "
+        "Khi dữ liệu chưa đủ, hệ thống sẽ thông báo thay vì tự kết luận hoặc đưa ra khuyến nghị thiếu căn cứ."
+    )
     try:
-        profile_rows = db_select("profiles", filters=[("eq",("user_id",uid))], limit=1)
+        profile_rows = db_select("profiles", filters=[("eq", ("user_id", uid))], limit=1)
         profile = profile_rows[0] if profile_rows else {}
-        required_profile = ["occupation","income_source","monthly_income","fixed_expenses",
-                            "monthly_debt_payment","debt_balance","savings_balance",
-                            "emergency_fund","dependents","risk_profile","financial_priority"]
-        missing = [x for x in required_profile if profile.get(x) is None or profile.get(x) == ""]
-        if missing:
-            st.warning("Hồ sơ tài chính chưa đầy đủ. Hãy vào **Hồ sơ tài chính cá nhân** để bổ sung thông tin; phân tích hiện tại có thể chưa chính xác.")
-        rows = db_select("transactions", filters=[("eq",("user_id",uid))], order=("transaction_date",True), limit=1000)
-        d = pd.DataFrame(rows)
-        if not d.empty:
-            d["amount"] = pd.to_numeric(d["amount"],errors="coerce").fillna(0)
-            d["transaction_date"] = pd.to_datetime(d["transaction_date"],errors="coerce")
-            cutoff = pd.Timestamp.today().normalize() - pd.Timedelta(days=90)
-            recent = d[d["transaction_date"] >= cutoff]
-            monthly_income_tx = recent.loc[recent.kind=="income","amount"].sum()/3
-            monthly_expense_tx = recent.loc[recent.kind=="expense","amount"].sum()/3
-            category_df = recent[recent.kind=="expense"].groupby("category",as_index=False).amount.sum()
-            category_df["monthly_avg"] = category_df["amount"]/3
-            category_df = category_df.sort_values("monthly_avg",ascending=False)
-        else:
-            monthly_income_tx = monthly_expense_tx = 0
-            category_df = pd.DataFrame(columns=["category","amount","monthly_avg"])
 
+        rows = db_select(
+            "transactions",
+            filters=[("eq", ("user_id", uid))],
+            order=("transaction_date", True),
+            limit=2000,
+        )
+        d = pd.DataFrame(rows)
+        today_ts = pd.Timestamp.today().normalize()
+        cutoff = today_ts - pd.Timedelta(days=89)
+        recent = pd.DataFrame()
+        tracking_days = 0
+        recent_record_count = 0
+        has_90_day_history = False
+        monthly_income_tx = 0.0
+        monthly_expense_tx = 0.0
+        category_df = pd.DataFrame(columns=["category", "amount", "monthly_avg"])
+
+        if not d.empty:
+            d["amount"] = pd.to_numeric(d.get("amount"), errors="coerce").fillna(0)
+            d["transaction_date"] = pd.to_datetime(d.get("transaction_date"), errors="coerce")
+            d = d.dropna(subset=["transaction_date"])
+            recent = d[(d["transaction_date"] >= cutoff) & (d["transaction_date"] <= today_ts)]
+            if not recent.empty:
+                recent_record_count = int(len(recent))
+                first_record = recent["transaction_date"].min().normalize()
+                tracking_days = min(90, max(1, int((today_ts - first_record).days) + 1))
+                # Cần thời gian quan sát đủ dài và có một lượng giao dịch tối thiểu.
+                # Điều này tránh suy luận xu hướng từ một hoặc hai bản ghi rời rạc.
+                has_90_day_history = tracking_days >= 90 and recent_record_count >= 5
+
+        if has_90_day_history:
+            monthly_income_tx = float(recent.loc[recent["kind"] == "income", "amount"].sum()) / 3
+            monthly_expense_tx = float(recent.loc[recent["kind"] == "expense", "amount"].sum()) / 3
+            category_df = recent[recent["kind"] == "expense"].groupby("category", as_index=False)["amount"].sum()
+            if not category_df.empty:
+                category_df["monthly_avg"] = category_df["amount"] / 3
+                category_df = category_df.sort_values("monthly_avg", ascending=False)
+
+        # Dữ liệu nền trong hồ sơ được dùng khi chưa có lịch sử giao dịch đủ 90 ngày.
         declared_income = safe_float(profile.get("monthly_income"))
-        monthly_income = monthly_income_tx if monthly_income_tx > 0 else declared_income
-        monthly_expense = monthly_expense_tx if monthly_expense_tx > 0 else safe_float(profile.get("fixed_expenses"))
         fixed_cost = safe_float(profile.get("fixed_expenses"))
+        family_support = safe_float(profile.get("family_support_monthly"))
         debt_payment = safe_float(profile.get("monthly_debt_payment"))
         debt_balance = safe_float(profile.get("debt_balance"))
         savings = safe_float(profile.get("savings_balance"))
         emergency = safe_float(profile.get("emergency_fund"))
         dependents = int(safe_float(profile.get("dependents")))
-        monthly_surplus = monthly_income - max(monthly_expense, fixed_cost) - debt_payment
-        expense_ratio = (monthly_expense + debt_payment)/monthly_income if monthly_income else None
-        emergency_months = emergency/max(monthly_expense+debt_payment,1)
-        savings_rate = monthly_surplus/monthly_income if monthly_income else None
+        children_count = int(safe_float(profile.get("children_count")))
+        family_status = profile.get("family_status") or "Chưa khai báo"
 
-        st.markdown("### Chân dung tài chính của bạn")
-        c1,c2,c3 = st.columns(3)
-        c1.metric("Thu nhập/tháng",money(monthly_income), "Ưu tiên dữ liệu giao dịch 90 ngày; nếu chưa có thì dùng hồ sơ")
-        c2.metric("Chi phí + trả nợ/tháng",money(monthly_expense+debt_payment))
-        c3.metric("Thặng dư ước tính/tháng",money(monthly_surplus))
-        c1,c2,c3 = st.columns(3)
-        c1.metric("Tài sản tiết kiệm khai báo",money(savings))
-        c2.metric("Nợ còn lại khai báo",money(debt_balance))
-        c3.metric("Quỹ dự phòng",f"{emergency_months:.1f} tháng")
-        st.caption(f"Nghề nghiệp: {profile.get('occupation','Chưa khai báo')} • Nguồn thu: {profile.get('income_source','Chưa khai báo')} • Người phụ thuộc: {dependents} • Khẩu vị rủi ro: {profile.get('risk_profile','Chưa khai báo')}")
-
-        st.markdown("### Phân tích riêng cho bạn")
-        findings=[]
-        if not monthly_income:
-            findings.append(("error","Chưa đủ dữ liệu thu nhập","Hãy khai báo thu nhập trung bình hoặc nhập các giao dịch thu nhập trong 90 ngày."))
-        if expense_ratio is not None:
-            if expense_ratio >= .9:
-                findings.append(("error","Áp lực dòng tiền cao",f"Chi phí và trả nợ chiếm {expense_ratio:.1%} thu nhập. Ưu tiên giảm khoản chi linh hoạt và tránh phát sinh nợ mới."))
-            elif expense_ratio >= .7:
-                findings.append(("warning","Biên an toàn dòng tiền mỏng",f"Bạn đang dùng {expense_ratio:.1%} thu nhập cho chi phí và trả nợ. Nên đặt trần chi tiêu linh hoạt."))
-            else:
-                findings.append(("success","Dòng tiền còn dư địa",f"Chi phí và trả nợ chiếm {expense_ratio:.1%} thu nhập. Có thể phân bổ phần dư cho dự phòng và mục tiêu."))
-        if emergency_months < 1:
-            findings.append(("error","Quỹ khẩn cấp thấp",f"Quỹ hiện tại chỉ tương đương {emergency_months:.1f} tháng chi phí. Ưu tiên tích lũy trước khi tăng rủi ro đầu tư."))
-        elif emergency_months < 3:
-            findings.append(("warning","Cần củng cố quỹ dự phòng",f"Bạn có khoảng {emergency_months:.1f} tháng chi phí dự phòng; mục tiêu tham khảo tiếp theo là 3–6 tháng, tùy độ ổn định thu nhập."))
+        monthly_income = monthly_income_tx if has_90_day_history and monthly_income_tx > 0 else declared_income
+        if has_90_day_history and monthly_expense_tx > 0:
+            recorded_family_support = 0.0
+            family_rows = category_df[category_df["category"].astype(str) == "Hỗ trợ gia đình"] if not category_df.empty else pd.DataFrame()
+            if not family_rows.empty:
+                recorded_family_support = safe_float(family_rows["amount"].sum()) / 3
+            monthly_expense = monthly_expense_tx + max(0.0, family_support - recorded_family_support)
+            expense_source = "giao dịch trong 90 ngày"
         else:
-            findings.append(("success","Quỹ dự phòng tương đối tốt",f"Quỹ hiện tương đương {emergency_months:.1f} tháng chi phí."))
-        if debt_balance > 0 and monthly_income:
-            debt_ratio=debt_payment/monthly_income
-            if debt_ratio > .35:
-                findings.append(("warning","Nghĩa vụ trả nợ đáng chú ý",f"Khoản trả nợ hàng tháng chiếm {debt_ratio:.1%} thu nhập. Kiểm tra lãi suất và lịch trả nợ trước khi tăng tiết kiệm dài hạn."))
+            monthly_expense = fixed_cost + family_support
+            expense_source = "hồ sơ cá nhân (ước tính)"
+
+        income_source = "giao dịch trong 90 ngày" if has_90_day_history and monthly_income_tx > 0 else "hồ sơ cá nhân (ước tính)"
+        monthly_obligations = monthly_expense + debt_payment
+        monthly_surplus = monthly_income - monthly_obligations
+        expense_ratio = monthly_obligations / monthly_income if monthly_income > 0 else None
+        emergency_months = emergency / monthly_obligations if emergency > 0 and monthly_obligations > 0 else None
+        priority = profile.get("financial_priority") or ""
+        if priority == "Chưa chọn":
+            priority = ""
+
+        st.markdown("### Tóm tắt tình hình tài chính")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Thu nhập bình quân/tháng", money(monthly_income))
+        c2.metric("Chi phí và trả nợ/tháng", money(monthly_obligations))
+        c3.metric("Chênh lệch thu – chi", money(monthly_surplus))
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Tiền tiết kiệm đã khai báo", money(savings))
+        c2.metric("Dư nợ còn lại", money(debt_balance))
+        c3.metric("Quỹ dự phòng", f"{emergency_months:.1f} tháng" if emergency_months is not None else "Chưa có số liệu")
+        st.caption(
+            f"Nguồn thu nhập: {income_source} • Nguồn chi phí: {expense_source}. "
+            "Tiền tiết kiệm chung và quỹ dự phòng riêng được hiển thị tách biệt; hệ thống không tự coi toàn bộ tiền tiết kiệm là quỹ khẩn cấp."
+        )
+
+        st.markdown("### Nhận xét dựa trên dữ liệu đã khai báo")
+        findings = []
+        if monthly_income <= 0:
+            findings.append(("info", "Chưa có dữ liệu thu nhập", "Hãy nhập thu nhập bình quân trong Hồ sơ cá nhân hoặc ghi nhận các khoản thu thực tế."))
+        elif expense_ratio is not None:
+            if expense_ratio >= 0.9:
+                findings.append(("warning", "Tỷ lệ chi phí và trả nợ cao", f"Các khoản chi phí và trả nợ đang tương đương {expense_ratio:.1%} thu nhập theo dữ liệu hiện có. Bạn nên rà soát các khoản chi linh hoạt."))
+            elif expense_ratio >= 0.7:
+                findings.append(("warning", "Cần theo dõi dòng tiền", f"Chi phí và trả nợ đang chiếm {expense_ratio:.1%} thu nhập. Nên theo dõi ngân sách thường xuyên để tránh phát sinh thiếu hụt."))
             else:
-                findings.append(("info","Theo dõi dư nợ",f"Dư nợ khai báo {money(debt_balance)}, khoản trả hàng tháng {money(debt_payment)}."))
-        if dependents >= 2:
-            findings.append(("info","Nghĩa vụ tài chính cá nhân",f"Bạn có {dependents} người phụ thuộc tài chính. Hãy tính khoản hỗ trợ này vào chi phí thiết yếu trước khi xác định ngân sách còn lại."))
-        priority=profile.get("financial_priority","")
+                findings.append(("success", "Dòng tiền hiện có phần chênh lệch dương", f"Chi phí và trả nợ đang chiếm {expense_ratio:.1%} thu nhập. Phần chênh lệch ước tính là {money(monthly_surplus)}/tháng, trước các khoản chưa được ghi nhận."))
+
+        if emergency_months is None:
+            findings.append(("info", "Chưa có số liệu quỹ dự phòng riêng", "Hồ sơ chưa ghi nhận số tiền dành riêng cho tình huống khẩn cấp. Nếu bạn có khoản dự phòng, hãy nhập tại Hồ sơ cá nhân. Không nên mặc định toàn bộ tiền tiết kiệm là quỹ dự phòng."))
+        elif emergency_months < 1:
+            findings.append(("warning", "Quỹ dự phòng hiện còn mỏng", f"Số dư quỹ dự phòng đã khai báo tương đương khoảng {emergency_months:.1f} tháng chi phí và trả nợ."))
+        elif emergency_months < 3:
+            findings.append(("info", "Có thể tiếp tục xây dựng quỹ dự phòng", f"Quỹ dự phòng hiện tương đương khoảng {emergency_months:.1f} tháng chi phí và trả nợ. Mốc 3–6 tháng chỉ là tham khảo, cần điều chỉnh theo hoàn cảnh."))
+        else:
+            findings.append(("success", "Quỹ dự phòng đã có nền tảng", f"Quỹ dự phòng hiện tương đương khoảng {emergency_months:.1f} tháng chi phí và trả nợ."))
+
+        if monthly_income > 0 and (debt_balance > 0 or debt_payment > 0):
+            debt_ratio = debt_payment / monthly_income
+            findings.append((
+                "warning" if debt_ratio > 0.35 else "info",
+                "Khoản nợ cần theo dõi",
+                f"Dư nợ đã khai báo là {money(debt_balance)}; khoản trả nợ định kỳ là {money(debt_payment)}/tháng, tương đương {debt_ratio:.1%} thu nhập."
+            ))
+        if dependents > 0 or children_count > 0 or family_support > 0:
+            findings.append((
+                "info", "Nghĩa vụ gia đình đã khai báo",
+                f"Tình trạng: {family_status}; số con: {children_count}; người phụ thuộc: {dependents}; hỗ trợ gia đình: {money(family_support)}/tháng. Hãy ghi nhận các khoản phát sinh thực tế để theo dõi chính xác."
+            ))
         if priority:
-            findings.append(("info","Ưu tiên tài chính đã chọn",f"Mục tiêu ưu tiên hiện tại: {priority}. Nên dành khoản tiết kiệm tự động ngay khi nhận thu nhập cho mục tiêu này."))
-        for level,title,msg in findings:
-            getattr(st,level if level in ("error","warning","success","info") else "info")(f"**{title}:** {msg}")
+            findings.append(("info", "Mục tiêu ưu tiên", f"Hồ sơ đang đặt ưu tiên: {priority}. Bạn có thể dùng mục tiêu này để định hướng kế hoạch tiết kiệm."))
 
-        if not category_df.empty:
-            st.markdown("### Danh mục chi tiêu nổi bật trong 90 ngày")
-            top=category_df.iloc[0]
-            st.write(f"Danh mục cao nhất là **{top['category']}**, trung bình khoảng **{money(top['monthly_avg'])}/tháng**.")
-            plot_pie(category_df,"category","amount","Cơ cấu chi tiêu 90 ngày")
-        else:
-            st.info("Chưa có đủ giao dịch chi tiêu trong 90 ngày để phân tích danh mục.")
+        for level, title, message in findings:
+            if level == "success":
+                st.success(f"**{title}:** {message}")
+            elif level == "warning":
+                st.warning(f"**{title}:** {message}")
+            else:
+                st.info(f"**{title}:** {message}")
 
-        st.markdown("### Kế hoạch hành động gợi ý")
-        if monthly_surplus <= 0:
-            st.write("1. Ghi nhận đầy đủ mọi khoản thu và chi trong 30 ngày. 2. Tách chi phí bắt buộc khỏi chi tiêu linh hoạt. 3. Ưu tiên xử lý khoản nợ lãi cao và tránh vay mới.")
-        elif emergency_months < 3:
-            st.write(f"1. Thử dành khoảng {money(max(0,monthly_surplus)*0.7)} mỗi tháng cho quỹ dự phòng. 2. Duy trì phần còn lại cho các mục tiêu ngắn hạn. 3. Đánh giá lại sau 3 tháng.")
+        if not has_90_day_history:
+            st.info(
+                f"Trong 90 ngày gần nhất, dữ liệu hiện trải dài khoảng {tracking_days} ngày với {recent_record_count} giao dịch. "
+                "Chưa đủ thời gian hoặc số lượng bản ghi để tính bình quân 90 ngày đáng tin cậy; các chỉ số thu – chi đang tạm dùng số liệu khai báo trong hồ sơ. "
+                "Hãy tiếp tục ghi nhận giao dịch để báo cáo thực tế hơn."
+            )
+        elif not category_df.empty:
+            st.markdown("### Danh mục chi tiêu trong 90 ngày")
+            top = category_df.iloc[0]
+            st.write(
+                f"Trong các khoản chi đã ghi nhận, **{top['category']}** là danh mục có tổng chi cao nhất, "
+                f"bình quân khoảng **{money(top['monthly_avg'])}/tháng**."
+            )
+            plot_pie(category_df, "category", "amount", "Cơ cấu chi tiêu đã ghi nhận trong 90 ngày")
         else:
-            st.write(f"1. Có thể phân bổ khoảng {money(monthly_surplus*0.5)} mỗi tháng cho mục tiêu ưu tiên. 2. Duy trì quỹ dự phòng. 3. Chỉ cân nhắc đầu tư theo thời hạn và khẩu vị rủi ro đã khai báo.")
-        question = st.text_area("Bạn muốn phân tích sâu vấn đề nào?",placeholder="Ví dụ: Với thu nhập và khoản nợ hiện tại, tôi nên phân bổ ngân sách tháng tới thế nào?")
-        if st.button("Lưu phân tích tài chính này", type="primary"):
+            st.info("Đã có lịch sử giao dịch 90 ngày nhưng chưa có khoản chi tiêu được ghi nhận để phân tích danh mục.")
+
+        st.markdown("### Việc nên làm tiếp theo")
+        next_steps = []
+        if not has_90_day_history:
+            next_steps.append("Tiếp tục nhập các khoản thu và chi thực tế. Khi dữ liệu trải dài đủ 90 ngày, FINANCELIFE mới hiển thị xu hướng chi tiêu theo danh mục.")
+        if monthly_income <= 0:
+            next_steps.append("Bổ sung thu nhập bình quân trong Hồ sơ cá nhân để hệ thống có cơ sở tính tỷ lệ ngân sách.")
+        elif monthly_surplus <= 0:
+            next_steps.append("Rà soát chi phí cố định, khoản hỗ trợ gia đình và lịch trả nợ; kiểm tra xem các số liệu trong hồ sơ có cần cập nhật không.")
+        else:
+            next_steps.append(f"Chênh lệch thu – chi đang ước tính {money(monthly_surplus)}/tháng. Bạn hãy chủ động đặt số tiền muốn dành cho tiết kiệm hoặc mục tiêu, thay vì áp dụng một tỷ lệ cố định cho mọi người.")
+        if emergency_months is None:
+            next_steps.append("Nếu có quỹ dự phòng riêng, cập nhật số tiền đó trong Hồ sơ cá nhân để tính số tháng có thể trang trải chi phí.")
+        if priority:
+            next_steps.append(f"Theo dõi tiến độ mục tiêu ưu tiên: {priority} trong mục Mục tiêu tiết kiệm.")
+        for idx, step in enumerate(next_steps, start=1):
+            st.markdown(f"**{idx}.** {step}")
+
+        st.caption("Muốn đặt câu hỏi cụ thể về các con số này? Hãy dùng mục **Trợ lý tài chính** ở thanh điều hướng. Phần phân tích hiện tại chỉ tính toán từ dữ liệu, không tự tạo tư vấn khi thiếu thông tin.")
+        if st.button("Lưu báo cáo phân tích", type="primary"):
             try:
                 save_tool_record(
                     "ai_financial_analysis",
-                    f"Phân tích tài chính {date.today().strftime('%d/%m/%Y')}",
+                    f"Báo cáo tài chính {date.today().strftime('%d/%m/%Y')}",
                     {
-                        "question": question,
                         "monthly_income": float(monthly_income),
                         "monthly_expense": float(monthly_expense),
                         "debt_payment": float(debt_payment),
                         "debt_balance": float(debt_balance),
                         "savings_balance": float(savings),
                         "emergency_fund": float(emergency),
-                        "emergency_months": float(emergency_months),
+                        "emergency_months": float(emergency_months) if emergency_months is not None else None,
                         "monthly_surplus": float(monthly_surplus),
                         "expense_ratio": float(expense_ratio) if expense_ratio is not None else None,
                         "dependents": int(dependents),
+                        "family_status": family_status,
+                        "children_count": int(children_count),
+                        "family_support_monthly": float(family_support),
                         "financial_priority": priority,
-                        "findings": [{"level": level, "title": title, "detail": msg} for level, title, msg in findings],
+                        "income_source": income_source,
+                        "expense_source": expense_source,
+                        "tracking_days": int(tracking_days),
+                        "has_90_day_history": bool(has_90_day_history),
+                        "findings": [{"level": level, "title": title, "detail": message} for level, title, message in findings],
+                        "next_steps": next_steps,
                     }
                 )
-                st.success("Đã lưu bản phân tích vào lịch sử hồ sơ của bạn.")
+                st.success("Đã lưu báo cáo vào lịch sử hồ sơ của bạn.")
             except Exception as e:
-                notify_error("Không lưu được phân tích", e)
+                notify_error("Không lưu được báo cáo phân tích", e)
 
-        st.markdown("### Lịch sử phân tích đã lưu")
+        st.markdown("### Lịch sử báo cáo đã lưu")
         saved_analyses = db_select(
             "tool_records",
             filters=[("eq", ("tool_key", "ai_financial_analysis"))],
             order=("created_at", True),
-            limit=10
+            limit=10,
         )
         if saved_analyses:
             for saved in saved_analyses:
-                with st.expander(f"{saved.get('title', 'Phân tích')} • {saved.get('created_at', '')}"):
+                with st.expander(f"{saved.get('title', 'Báo cáo tài chính')} • {saved.get('created_at', '')}"):
                     payload = saved.get("payload") or {}
-                    st.write(payload.get("question") or "Không có câu hỏi bổ sung.")
                     st.write(
                         f"Thu nhập: {money(payload.get('monthly_income'))} • "
                         f"Chi phí: {money(payload.get('monthly_expense'))} • "
-                        f"Thặng dư: {money(payload.get('monthly_surplus'))}"
+                        f"Chênh lệch thu – chi: {money(payload.get('monthly_surplus'))}"
+                    )
+                    st.caption(
+                        f"Nguồn thu nhập: {payload.get('income_source', 'Không rõ')} • "
+                        f"Nguồn chi phí: {payload.get('expense_source', 'Không rõ')}"
                     )
                     for item in payload.get("findings", []):
                         st.write(f"**{item.get('title', '')}:** {item.get('detail', '')}")
+                    for idx, step in enumerate(payload.get("next_steps", []), start=1):
+                        st.write(f"{idx}. {step}")
         else:
-            st.caption("Bạn chưa lưu bản phân tích nào.")
-        st.caption("Đây là kết quả tính toán tham khảo từ dữ liệu bạn khai báo và giao dịch đã nhập; không thay thế tư vấn đầu tư, thuế hoặc tín dụng chuyên nghiệp.")
+            st.caption("Bạn chưa lưu báo cáo nào.")
+        st.caption("Kết quả mang tính tham khảo, được tính từ dữ liệu bạn khai báo và giao dịch đã nhập; không thay thế tư vấn đầu tư, thuế hoặc tín dụng chuyên nghiệp.")
     except Exception as e:
-        notify_error("Không phân tích được hồ sơ tài chính",e)
+        notify_error("Không phân tích được hồ sơ tài chính", e)
+
+elif page == "💬 Trợ lý tài chính":
+    heading(
+        "Chatbox trợ lý tài chính",
+        "Đặt câu hỏi về tài chính cá nhân. Trợ lý đối chiếu dữ liệu hồ sơ, thu – chi, ngân sách, mục tiêu và nghĩa vụ gia đình bằng các quy tắc được tích hợp sẵn."
+    )
+    st.info(
+        "Chatbox hoạt động ngay mà không cần bất kỳ API key nào, không phát sinh phí API và không gửi dữ liệu đến dịch vụ AI bên ngoài. "
+        "Đây là trợ lý theo quy tắc, không phải mô hình AI tạo sinh; trợ lý chỉ trả lời các nhóm câu hỏi đã được lập trình."
+    )
+    st.caption("Lịch sử trò chuyện được lưu riêng theo hồ sơ đang mở trên cơ sở dữ liệu FINANCELIFE. Bạn có thể xóa lịch sử bất cứ lúc nào.")
+
+    try:
+        chat_history = load_ai_chat_history(limit=50)
+        if chat_history:
+            for message in chat_history:
+                with st.chat_message(message["role"]):
+                    st.markdown(message["content"])
+        else:
+            with st.chat_message("assistant"):
+                st.markdown(
+                    "Xin chào! Mình là trợ lý tài chính của FINANCELIFE. "
+                    "Bạn có thể hỏi về tổng quan tài chính, thu nhập, chi tiêu, ngân sách, tiết kiệm, nợ, quỹ dự phòng hoặc các khoản hỗ trợ gia đình.\n\n"
+                    "Ví dụ: **Tháng này tôi chi nhiều nhất vào khoản nào?**"
+                )
+
+        prompt = st.chat_input("Nhập câu hỏi tài chính của bạn...")
+        if prompt:
+            prompt = prompt.strip()
+            if not prompt:
+                st.warning("Bạn hãy nhập câu hỏi trước khi gửi.")
+            elif len(prompt) > 1500:
+                st.warning("Câu hỏi hơi dài. Vui lòng rút gọn dưới 1.500 ký tự.")
+            else:
+                try:
+                    profile = active_profile or {}
+                    transactions = db_select("transactions", order=("transaction_date", True), limit=1000)
+                    current_month = date.today().strftime("%Y-%m")
+                    budgets = db_select("budgets", filters=[("eq", ("budget_month", current_month))], limit=200)
+                    goals = db_select("goals", order=("created_at", True), limit=50)
+                    answer = generate_local_financial_reply(
+                        prompt, profile, transactions, budgets, goals
+                    )
+                    save_ai_chat_message("user", prompt)
+                    save_ai_chat_message("assistant", answer)
+                    st.rerun()
+                except Exception as exc:
+                    notify_error("Không tạo được câu trả lời", exc)
+
+        st.divider()
+        left_chat, right_chat = st.columns([1, 3])
+        with left_chat:
+            if st.button("Xóa lịch sử chat", key=f"clear_ai_chat_{uid}", use_container_width=True):
+                try:
+                    clear_ai_chat_history()
+                    st.success("Đã xóa lịch sử trò chuyện của hồ sơ hiện tại.")
+                    st.rerun()
+                except Exception as exc:
+                    notify_error("Không xóa được lịch sử chat", exc)
+        with right_chat:
+            st.caption("Gợi ý câu hỏi: tổng quan tài chính • danh mục chi tiêu • ngân sách • tiết kiệm • nợ • quỹ dự phòng • hỗ trợ gia đình.")
+    except Exception as exc:
+        notify_error("Không tải được chatbox trợ lý tài chính", exc)
 
 # =========================================================
 # ORIGINAL 7 FINANCIAL TOOLS
@@ -1990,12 +2423,23 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
         with c2:
             income_source=st.selectbox("Nguồn thu nhập chính",["Chưa chọn","Lương cố định","Freelance / dự án","Kinh doanh","Hoa hồng","Nhiều nguồn thu","Chưa có thu nhập"],index=["Chưa chọn","Lương cố định","Freelance / dự án","Kinh doanh","Hoa hồng","Nhiều nguồn thu","Chưa có thu nhập"].index(profile.get("income_source") or "Chưa chọn"))
             income_stability=st.selectbox("Độ ổn định thu nhập",["Chưa chọn","Ổn định","Biến động nhẹ","Biến động mạnh","Theo mùa / dự án"],index=["Chưa chọn","Ổn định","Biến động nhẹ","Biến động mạnh","Theo mùa / dự án"].index(profile.get("income_stability") or "Chưa chọn"))
-            dependents=st.number_input("Số người phụ thuộc",0,20,int(safe_float(profile.get("dependents"))))
-        st.markdown("#### 2. Thu nhập và nghĩa vụ tài chính (VNĐ)")
+            dependents=st.number_input("Số người phụ thuộc tài chính",0,20,int(safe_float(profile.get("dependents"))))
+        st.markdown("#### 2. Tình trạng gia đình")
+        family_options=["Chưa lập gia đình","Đã lập gia đình","Đang sống cùng gia đình/người thân","Khác","Không muốn cung cấp"]
+        current_family=profile.get("family_status") or "Chưa lập gia đình"
+        if current_family not in family_options:
+            current_family="Chưa lập gia đình"
+        family_status=st.selectbox("Bạn đã có gia đình chưa? / Tình trạng gia đình",family_options,index=family_options.index(current_family),help="Thông tin này giúp điều chỉnh phân tích chi phí và nghĩa vụ tài chính cá nhân; không tạo tài khoản chung với người thân.")
+        family_cols=st.columns(2)
+        with family_cols[0]:
+            children_count=st.number_input("Số con (nếu có)",0,15,int(safe_float(profile.get("children_count"))),help="Chỉ dùng làm bối cảnh phân tích, không bắt buộc.")
+        with family_cols[1]:
+            family_support_monthly=st.number_input("Khoản đóng góp/hỗ trợ gia đình mỗi tháng (VNĐ)",min_value=0.0,value=safe_float(profile.get("family_support_monthly")),step=250000.0,help="Nhập riêng khoản hỗ trợ gia đình; không tính trùng trong chi phí thiết yếu bên dưới.")
+        st.markdown("#### 3. Thu nhập và nghĩa vụ tài chính (VNĐ)")
         c1,c2,c3=st.columns(3)
         with c1:
             monthly_income=st.number_input("Thu nhập trung bình/tháng",min_value=0.0,value=safe_float(profile.get("monthly_income")),step=500000.0)
-            fixed_expenses=st.number_input("Chi phí thiết yếu/tháng",min_value=0.0,value=safe_float(profile.get("fixed_expenses")),step=250000.0)
+            fixed_expenses=st.number_input("Chi phí thiết yếu cá nhân/tháng (chưa gồm hỗ trợ gia đình)",min_value=0.0,value=safe_float(profile.get("fixed_expenses")),step=250000.0)
         with c2:
             variable_budget=st.number_input("Ngân sách chi linh hoạt/tháng",min_value=0.0,value=safe_float(profile.get("variable_budget")),step=250000.0)
             monthly_debt_payment=st.number_input("Khoản trả nợ/tháng",min_value=0.0,value=safe_float(profile.get("monthly_debt_payment")),step=250000.0)
@@ -2003,14 +2447,15 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
             debt_balance=st.number_input("Tổng dư nợ hiện tại",min_value=0.0,value=safe_float(profile.get("debt_balance")),step=1000000.0)
             savings_balance=st.number_input("Tiền tiết kiệm hiện có",min_value=0.0,value=safe_float(profile.get("savings_balance")),step=1000000.0)
         emergency_fund=st.number_input("Quỹ dự phòng riêng hiện có",min_value=0.0,value=safe_float(profile.get("emergency_fund")),step=500000.0)
-        st.markdown("#### 3. Mục tiêu và khẩu vị tài chính")
+        st.caption("Khoản hỗ trợ gia đình được khai báo riêng ở phần trên. Vì vậy, khi nhập chi phí thiết yếu bên dưới, không cộng lại khoản hỗ trợ gia đình để tránh tính trùng.")
+        st.markdown("#### 4. Mục tiêu và khẩu vị tài chính")
         c1,c2=st.columns(2)
         with c1:
             financial_priority=st.selectbox("Mục tiêu ưu tiên",["Chưa chọn","Ổn định chi tiêu","Trả hết nợ","Tạo quỹ khẩn cấp","Mua nhà","Mua xe","Học tập / phát triển nghề nghiệp","Mục tiêu cá nhân khác","Đầu tư dài hạn","Nghỉ hưu sớm"],index=["Chưa chọn","Ổn định chi tiêu","Trả hết nợ","Tạo quỹ khẩn cấp","Mua nhà","Mua xe","Học tập / phát triển nghề nghiệp","Mục tiêu cá nhân khác","Đầu tư dài hạn","Nghỉ hưu sớm"].index(profile.get("financial_priority") or "Chưa chọn"))
             goal_horizon=st.selectbox("Thời hạn mục tiêu",["Chưa chọn","Dưới 1 năm","1–3 năm","3–5 năm","Trên 5 năm"],index=["Chưa chọn","Dưới 1 năm","1–3 năm","3–5 năm","Trên 5 năm"].index(profile.get("goal_horizon") or "Chưa chọn"))
         with c2:
             risk_profile=st.selectbox("Khẩu vị rủi ro",["Chưa chọn","Thận trọng","Cân bằng","Tăng trưởng"],index=["Chưa chọn","Thận trọng","Cân bằng","Tăng trưởng"].index(profile.get("risk_profile") or "Chưa chọn"))
-        st.markdown("#### 4. Ảnh cá nhân")
+        st.markdown("#### 5. Ảnh cá nhân và ghi chú")
         avatar=st.file_uploader("Ảnh đại diện (PNG/JPG/WEBP)",type=["png","jpg","jpeg","webp"])
         profile_note=st.text_area("Thông tin bổ sung (không bắt buộc)",value=profile.get("profile_note",""),placeholder="Ví dụ: thu nhập thường tăng vào cuối năm, đang tiết kiệm để học thêm...")
         save=st.form_submit_button("Lưu hồ sơ tài chính",type="primary",use_container_width=True)
@@ -2023,7 +2468,9 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
                 "occupation":None if occupation=="Chưa chọn" else occupation,
                 "income_source":None if income_source=="Chưa chọn" else income_source,
                 "income_stability":None if income_stability=="Chưa chọn" else income_stability,
-                "dependents":dependents,"monthly_income":monthly_income,
+                "dependents":dependents,"family_status":family_status,
+                "children_count":children_count,"family_support_monthly":family_support_monthly,
+                "monthly_income":monthly_income,
                 "fixed_expenses":fixed_expenses,"variable_budget":variable_budget,
                 "monthly_debt_payment":monthly_debt_payment,"debt_balance":debt_balance,
                 "savings_balance":savings_balance,"emergency_fund":emergency_fund,
@@ -2035,15 +2482,16 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
             if profile:
                 db_execute("""UPDATE profiles SET display_name=%s, avatar_path=%s, age_range=%s,
                     occupation=%s,income_source=%s,income_stability=%s,dependents=%s,
+                    family_status=%s,children_count=%s,family_support_monthly=%s,
                     monthly_income=%s,fixed_expenses=%s,variable_budget=%s,
                     monthly_debt_payment=%s,debt_balance=%s,savings_balance=%s,
                     emergency_fund=%s,financial_priority=%s,goal_horizon=%s,
                     risk_profile=%s,profile_note=%s,updated_at=NOW()
                     WHERE user_id=%s""",
                     [display,avatar_path,payload["age_range"],payload["occupation"],payload["income_source"],
-                     payload["income_stability"],dependents,monthly_income,fixed_expenses,variable_budget,
-                     monthly_debt_payment,debt_balance,savings_balance,emergency_fund,payload["financial_priority"],
-                     payload["goal_horizon"],payload["risk_profile"],profile_note,uid])
+                     payload["income_stability"],dependents,family_status,children_count,family_support_monthly,
+                     monthly_income,fixed_expenses,variable_budget,monthly_debt_payment,debt_balance,savings_balance,
+                     emergency_fund,payload["financial_priority"],payload["goal_horizon"],payload["risk_profile"],profile_note,uid])
             else:
                 db_insert("profiles",payload)
             db_execute("UPDATE users SET display_name=%s WHERE id=%s", [display, uid])
