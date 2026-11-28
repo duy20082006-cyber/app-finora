@@ -754,22 +754,30 @@ def auth_screen():
 
 if not DATABASE_URL:
     st.error("FINANCELIFE chưa nhận được kết nối Neon (DATABASE_URL).")
-    st.markdown("### Nếu bạn đang chạy trên Streamlit Community Cloud")
-    st.markdown(
-        "1. Mở **Manage app → Settings → Secrets**.\\n"
-        "2. Dán cấu hình bên dưới, thay bằng Connection String thật lấy từ Neon.\\n"
-        "3. Nhấn **Save** rồi chọn **Reboot app**."
-    )
+    st.markdown("### Cấu hình trên Streamlit Community Cloud")
+    st.markdown("""
+    1. Mở ứng dụng trên Streamlit Cloud.
+    2. Chọn **Manage app → Settings → Secrets**.
+    3. Dán cấu hình TOML ở bên dưới.
+    4. Nhấn **Save**, sau đó chọn **Reboot app**.
+    """)
     st.code(
-        'DATABASE_URL = "postgresql://USER:PASSWORD@YOUR-ENDPOINT-pooler.REGION.aws.neon.tech/DB?sslmode=require&channel_binding=require"',
+        'DATABASE_URL = "DÁN_NEON_CONNECTION_STRING_THẬT_VÀO_ĐÂY"',
         language="toml"
     )
-    st.markdown("### Nếu bạn chạy trên máy tính")
-    st.markdown("Tạo file `.streamlit/secrets.toml` trong thư mục dự án và dán cùng cấu hình trên.")
-    st.markdown("**Lấy Connection String:** Neon Dashboard → Project → Connect → bật Pooled connection → sao chép connection string.")
-    st.warning("Không dùng nguyên dòng mẫu USER/PASSWORD/HOST. Phải thay bằng thông tin thật của dự án Neon. Không gửi Connection String hoặc mật khẩu cho người khác.")
+    st.markdown("### Lấy Connection String ở đâu?")
+    st.markdown("""
+    1. Mở **Neon Dashboard** và chọn đúng project.
+    2. Nhấn **Connect**.
+    3. Chọn đúng database và role.
+    4. Bật **Pooled connection** nếu có.
+    5. Sao chép toàn bộ connection string và thay nội dung mẫu ở trên.
+    """)
+    st.info("Connection String phải bắt đầu bằng `postgresql://` hoặc `postgres://`. Không được để nguyên chữ mẫu.")
+    st.markdown("### Nếu chạy trên máy tính")
+    st.markdown("Tạo `.streamlit/secrets.toml` trong thư mục dự án, rồi đặt cùng dòng `DATABASE_URL` như trên.")
+    st.warning("Không gửi Connection String, tên đăng nhập hoặc mật khẩu Neon cho người khác. Không đưa secrets.toml lên GitHub.")
     st.stop()
-
 try:
     # Automatically create/update all required tables in Neon.
     initialize_neon_schema(DATABASE_URL)
@@ -778,10 +786,10 @@ except Exception as e:
     st.error("Không thể khởi tạo hoặc kết nối Neon.")
     st.markdown("Kiểm tra lần lượt:")
     st.markdown(
-        "- Connection String được sao chép đầy đủ từ Neon → **Connect**.\\n"
-        "- Đã thay USER, PASSWORD, HOST và DB bằng thông tin thật.\\n"
-        "- Mật khẩu có ký tự đặc biệt (`@`, `#`, `/`, `%`) đã được URL-encode.\\n"
-        "- Đã bật SSL (`sslmode=require`) và dùng đúng database.\\n"
+        "- Connection String được sao chép đầy đủ từ Neon → **Connect**.\n"
+        "- Đã thay USER, PASSWORD, HOST và DB bằng thông tin thật.\n"
+        "- Mật khẩu có ký tự đặc biệt (`@`, `#`, `/`, `%`) đã được URL-encode.\n"
+        "- Đã bật SSL (`sslmode=require`) và dùng đúng database.\n"
         "- Role Neon có quyền tạo bảng, index và cập nhật schema."
     )
     st.caption(f"Chi tiết kỹ thuật: {type(e).__name__}: {e}")
@@ -1367,10 +1375,53 @@ elif page == "🤖 AI Financial Assistant":
         else:
             st.write(f"1. Có thể phân bổ khoảng {money(monthly_surplus*0.5)} mỗi tháng cho mục tiêu ưu tiên. 2. Duy trì quỹ dự phòng. 3. Chỉ cân nhắc đầu tư theo thời hạn và khẩu vị rủi ro đã khai báo.")
         question = st.text_area("Bạn muốn phân tích sâu vấn đề nào?",placeholder="Ví dụ: Với thu nhập và khoản nợ hiện tại, tôi nên phân bổ ngân sách tháng tới thế nào?")
-        if st.button("Làm rõ câu hỏi theo hồ sơ của tôi",type="primary"):
-            st.info("Phần hỏi đáp tự động hiện chưa dùng mô hình ngôn ngữ. Dưới đây là dữ liệu liên quan để bạn xem xét:")
-            st.write(question or "Chưa nhập câu hỏi.")
-            st.write(f"Thu nhập tham chiếu: {money(monthly_income)} • Chi phí tham chiếu: {money(monthly_expense)} • Thặng dư: {money(monthly_surplus)} • Mục tiêu: {priority or 'Chưa chọn'}")
+        if st.button("Lưu phân tích tài chính này", type="primary"):
+            try:
+                save_tool_record(
+                    "ai_financial_analysis",
+                    f"Phân tích tài chính {date.today().strftime('%d/%m/%Y')}",
+                    {
+                        "question": question,
+                        "monthly_income": float(monthly_income),
+                        "monthly_expense": float(monthly_expense),
+                        "debt_payment": float(debt_payment),
+                        "debt_balance": float(debt_balance),
+                        "savings_balance": float(savings),
+                        "emergency_fund": float(emergency),
+                        "emergency_months": float(emergency_months),
+                        "monthly_surplus": float(monthly_surplus),
+                        "expense_ratio": float(expense_ratio) if expense_ratio is not None else None,
+                        "dependents": int(dependents),
+                        "financial_priority": priority,
+                        "findings": [{"level": level, "title": title, "detail": msg} for level, title, msg in findings],
+                    },
+                    hid
+                )
+                st.success("Đã lưu bản phân tích vào lịch sử tài khoản của bạn.")
+            except Exception as e:
+                notify_error("Không lưu được phân tích", e)
+
+        st.markdown("### Lịch sử phân tích đã lưu")
+        saved_analyses = db_select(
+            "tool_records",
+            filters=[("eq", ("tool_key", "ai_financial_analysis"))],
+            order=("created_at", True),
+            limit=10
+        )
+        if saved_analyses:
+            for saved in saved_analyses:
+                with st.expander(f"{saved.get('title', 'Phân tích')} • {saved.get('created_at', '')}"):
+                    payload = saved.get("payload") or {}
+                    st.write(payload.get("question") or "Không có câu hỏi bổ sung.")
+                    st.write(
+                        f"Thu nhập: {money(payload.get('monthly_income'))} • "
+                        f"Chi phí: {money(payload.get('monthly_expense'))} • "
+                        f"Thặng dư: {money(payload.get('monthly_surplus'))}"
+                    )
+                    for item in payload.get("findings", []):
+                        st.write(f"**{item.get('title', '')}:** {item.get('detail', '')}")
+        else:
+            st.caption("Bạn chưa lưu bản phân tích nào.")
         st.caption("Đây là ước tính từ dữ liệu bạn khai báo và giao dịch đã nhập, không phải tư vấn đầu tư, thuế hoặc tín dụng chuyên nghiệp.")
     except Exception as e:
         notify_error("Không phân tích được hồ sơ tài chính",e)
