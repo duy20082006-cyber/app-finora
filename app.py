@@ -1027,11 +1027,6 @@ def profile_access_screen():
       <p>Tự ghi nhận thông tin ở từng mục – hệ thống tự tính toán và tạo báo cáo riêng cho bạn.</p>
     </div>
     """, unsafe_allow_html=True)
-    if not USE_TURSO:
-        st.warning(
-            "Ứng dụng đang dùng SQLite cục bộ để chạy thử. Khi triển khai trên Streamlit Community Cloud, "
-            "hãy cấu hình TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trong Settings → Secrets để lưu dữ liệu trực tuyến."
-        )
     left, right = st.columns([1.05, .95], gap="large")
     with left:
         st.markdown("### Quản lý tài chính theo từng hồ sơ")
@@ -1097,13 +1092,6 @@ except Exception as e:
         st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
     st.code(f"{type(e).__name__}: {e}")
     st.stop()
-
-if not USE_TURSO:
-    st.warning(
-        "Bạn đang chạy ở chế độ SQLite cục bộ để thử giao diện. Trên Streamlit Community Cloud, "
-        "dữ liệu trong ổ đĩa cục bộ không được bảo đảm tồn tại sau khi ứng dụng khởi động lại. "
-        "Để lưu lâu dài, hãy cấu hình TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trong Settings → Secrets."
-    )
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
@@ -1188,10 +1176,6 @@ with st.sidebar:
                 st.session_state.current_page = target
                 st.rerun()
     st.divider()
-    if USE_TURSO:
-        st.caption("Lưu trữ: Turso Cloud • Dữ liệu trực tuyến")
-    else:
-        st.caption("Lưu trữ: SQLite cục bộ • Chỉ dùng thử, chưa bảo đảm lưu lâu dài trên Cloud")
     if st.button("⇄  Đổi hồ sơ", key="switch_profile", use_container_width=True):
         for key in ["authenticated", "user_id", "display_name", "current_page", "profile_code_reveal"]:
             st.session_state.pop(key, None)
@@ -1327,14 +1311,24 @@ if page == "📘 Giới thiệu & Hướng dẫn":
         ["Python", "Kiểm tra dữ liệu và thực hiện công thức tính toán."],
         ["Pandas", "Tổng hợp thu nhập, chi tiêu và ngân sách."],
         ["Plotly", "Trực quan hóa kết quả bằng biểu đồ."],
-        ["Turso", "Lưu trữ trực tuyến dữ liệu riêng của từng hồ sơ cá nhân."],
+        [
+            "Turso Cloud" if USE_TURSO else "SQLite cục bộ",
+            "Lưu trữ trực tuyến dữ liệu riêng của từng hồ sơ cá nhân."
+            if USE_TURSO else
+            "Lưu dữ liệu trong tệp SQLite của môi trường đang chạy; độ bền dữ liệu phụ thuộc nền tảng triển khai.",
+        ],
         ["Bộ quy tắc Python", "Phân loại câu hỏi phổ biến và tạo phản hồi dựa trên dữ liệu tài chính của hồ sơ đang mở; không cần API key."],
         ["Mã hồ sơ", "Mã truy cập ngẫu nhiên; cơ sở dữ liệu chỉ lưu khóa tra cứu đã băm."],
     ]
     st.table(pd.DataFrame(tech, columns=["Công nghệ", "Vai trò"]))
 
     st.markdown("### 7. Đoạn giới thiệu để trình bày với giảng viên")
-    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo hồ sơ riêng bằng mã truy cập và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của hồ sơ đang mở, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. Dữ liệu của các tài khoản được lưu riêng trên Turso Cloud, vì vậy mỗi người chỉ xem được kết quả từ thông tin do chính mình nhập.")
+    storage_description = (
+        "Dữ liệu được lưu trong Turso Cloud và phân tách theo từng hồ sơ."
+        if USE_TURSO else
+        "Dữ liệu hiện được lưu trong SQLite cục bộ của môi trường đang chạy; hãy cấu hình Turso Cloud nếu cần lưu bền vững trên Streamlit Community Cloud."
+    )
+    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo hồ sơ riêng bằng mã truy cập và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của hồ sơ đang mở, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. " + storage_description + " Mỗi hồ sơ chỉ xem được dữ liệu của chính mình.")
     st.caption("Cả mục Phân tích tài chính và Chatbox trợ lý tài chính đều xử lý dữ liệu bằng công thức/quy tắc Python tích hợp sẵn. Chatbox không phải mô hình AI tạo sinh, không cần API key và không gửi dữ liệu ra dịch vụ bên ngoài.")
 
 # =========================================================
