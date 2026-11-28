@@ -65,8 +65,7 @@ import cloudinary.uploader
 from cloudinary.utils import cloudinary_url
 
 ALLOWED_TABLES = {
-    "users", "profiles", "households", "household_members",
-    "transactions", "goals", "shared_expenses",
+    "users", "profiles", "transactions", "budgets", "goals",
     "freelancer_clients", "freelancer_projects",
     "calendar_events", "saving_challenges", "tool_records"
 }
@@ -203,27 +202,14 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
     query = f'SELECT {select_sql} FROM "{table}"'
     clauses, values = [], []
     current_uid = st.session_state.get("user_id")
-    if current_uid and table == "profiles":
+    # Every personal record is filtered by the currently authenticated account.
+    personal_tables = {
+        "profiles", "transactions", "budgets", "goals", "freelancer_clients",
+        "freelancer_projects", "calendar_events", "saving_challenges", "tool_records"
+    }
+    if current_uid and table in personal_tables:
         clauses.append("user_id = ?")
         values.append(current_uid)
-    elif current_uid and table in {
-        "transactions", "goals", "shared_expenses", "freelancer_clients",
-        "freelancer_projects", "calendar_events", "saving_challenges", "tool_records"
-    }:
-        household_filter = next(
-            (v for method, args in (filters or [])
-             if method == "eq" and len(args) == 2 and args[0] == "household_id"
-             for v in [args[1]]), None
-        )
-        if household_filter:
-            clauses.append("""household_id = ? AND EXISTS (
-                SELECT 1 FROM household_members hm
-                WHERE hm.household_id = ? AND hm.user_id = ?
-            )""")
-            values.extend([household_filter, household_filter, current_uid])
-        else:
-            clauses.append("user_id = ?")
-            values.append(current_uid)
     for method, args in (filters or []):
         if method != "eq" or len(args) != 2:
             raise ValueError("Bộ lọc chỉ hỗ trợ phép so sánh bằng.")
@@ -255,10 +241,6 @@ def db_insert(table, payload):
     current_uid = st.session_state.get("user_id")
     if table != "users" and "user_id" in payload and current_uid and str(payload["user_id"]) != str(current_uid):
         raise PermissionError("Không thể tạo dữ liệu cho tài khoản khác.")
-    if table == "households" and current_uid and str(payload.get("owner_id")) != str(current_uid):
-        raise PermissionError("Chỉ có thể tạo không gian do bạn sở hữu.")
-    if table == "household_members" and current_uid and str(payload.get("user_id")) != str(current_uid):
-        raise PermissionError("Không thể tự thêm tài khoản khác vào không gian.")
     quoted_cols = ", ".join(f'"{c}"' for c in cols)
     placeholders = ", ".join("?" for _ in cols)
     query = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders}) RETURNING *'
@@ -274,19 +256,12 @@ def db_update(table, row_id, payload):
     if not cols or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
         raise ValueError("Dữ liệu cập nhật không hợp lệ.")
     sets = ", ".join(f'"{c}" = ?' for c in cols)
-    where_sql = 'id = ? AND user_id = ?'
-    where_vals = [row_id, st.session_state.user_id]
-    if table not in {"users", "profiles", "households", "household_members"}:
-        where_sql = f"""id = ? AND (
-            user_id = ? OR (
-                household_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM household_members hm
-                    WHERE hm.household_id = "{table}".household_id
-                      AND hm.user_id = ?
-                )
-            )
-        )"""
-        where_vals = [row_id, st.session_state.user_id, st.session_state.user_id]
+    if table == "users":
+        where_sql = "id = ?"
+        where_vals = [row_id]
+    else:
+        where_sql = "id = ? AND user_id = ?"
+        where_vals = [row_id, st.session_state.user_id]
     query = f'UPDATE "{table}" SET {sets} WHERE {where_sql} RETURNING *'
     vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in payload.values()]
     row = db_execute(query, vals + where_vals, "one")
@@ -296,23 +271,12 @@ def db_update(table, row_id, payload):
 def db_delete(table, row_id):
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
-    if table in {"users", "profiles"}:
-        where = "id = ? AND user_id = ?"
-        params = [row_id, st.session_state.user_id]
-    elif table in {"households", "household_members"}:
+    if table == "users":
         where = "id = ?"
         params = [row_id]
     else:
-        where = f"""id = ? AND (
-            user_id = ? OR (
-                household_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM household_members hm
-                    WHERE hm.household_id = "{table}".household_id
-                      AND hm.user_id = ?
-                )
-            )
-        )"""
-        params = [row_id, st.session_state.user_id, st.session_state.user_id]
+        where = "id = ? AND user_id = ?"
+        params = [row_id, st.session_state.user_id]
     return db_execute(f'DELETE FROM "{table}" WHERE {where}', params)
 
 def money(v):
@@ -391,47 +355,17 @@ def image_preview(public_id, width=220):
     if url:
         st.image(url, width=width)
 
-def get_households():
-    rows = db_execute("""
-        SELECT h.id, h.name, h.invite_code, hm.role
-        FROM households h
-        JOIN household_members hm ON hm.household_id = h.id
-        WHERE hm.user_id = %s
-        ORDER BY h.created_at DESC
-    """, [st.session_state.user_id], "all")
-    return rows
-
-def current_household_id():
-    return st.session_state.get("active_household_id")
-
-def shared_scope_selector(key="scope"):
-    households = st.session_state.get("households", [])
-    opts = {"Chỉ mình tôi": None}
-    for h in households:
-        opts[f"Chia sẻ: {h['name']}"] = h["id"]
-    chosen = st.selectbox("Phạm vi dữ liệu", list(opts.keys()), key=key)
-    return opts[chosen]
-
-def insert_owned(table, fields, household_id=None):
+def insert_owned(table, fields):
+    """Save a personal record under the currently signed-in account only."""
     payload = dict(fields)
     payload["user_id"] = st.session_state.user_id
-    payload["household_id"] = household_id
-    if household_id:
-        ensure_household_member(household_id, st.session_state.user_id)
     return db_insert(table, payload)
 
-def ensure_household_member(household_id, user_id):
-    row = db_execute(
-        "SELECT 1 FROM household_members WHERE household_id=%s AND user_id=%s",
-        [household_id, user_id], "one"
-    )
-    if not row:
-        raise PermissionError("Bạn không phải thành viên của không gian này.")
 
-def save_tool_record(tool_key, title, payload, household_id=None):
+def save_tool_record(tool_key, title, payload):
     return insert_owned("tool_records", {
         "tool_key": tool_key, "title": title, "payload": payload
-    }, household_id)
+    })
 
 def plot_pie(df, names, values, title):
     if df.empty:
@@ -454,18 +388,6 @@ def plot_line(df, x, y, title):
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       font=dict(family="Be Vietnam Pro"), margin=dict(l=8,r=8,t=50,b=8))
     st.plotly_chart(fig, use_container_width=True)
-
-def join_household_by_code(code, user_id):
-    household = db_execute(
-        "SELECT id FROM households WHERE invite_code=%s", [code], "one"
-    )
-    if not household:
-        raise ValueError("Mã mời không hợp lệ.")
-    db_execute("""
-        INSERT INTO household_members(household_id,user_id,role)
-        VALUES (%s,%s,'member') ON CONFLICT (household_id,user_id) DO NOTHING
-    """, [household["id"], user_id])
-    return household["id"]
 
 def create_user(email, password, display_name):
     normalized = email.strip().lower()
@@ -523,33 +445,14 @@ CREATE TABLE IF NOT EXISTS profiles (
     financial_priority TEXT,
     goal_horizon TEXT,
     risk_profile TEXT,
-    household_status TEXT,
     profile_note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS households (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    name TEXT NOT NULL,
-    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    invite_code TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS household_members (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner','member')),
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (household_id, user_id)
-);
-
 CREATE TABLE IF NOT EXISTS transactions (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('income','expense')),
     amount REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
@@ -560,10 +463,20 @@ CREATE TABLE IF NOT EXISTS transactions (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS budgets (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    budget_month TEXT NOT NULL,
+    category TEXT NOT NULL,
+    planned_amount REAL NOT NULL DEFAULT 0 CHECK (planned_amount >= 0),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, budget_month, category)
+);
+
 CREATE TABLE IF NOT EXISTS goals (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     goal_type TEXT NOT NULL DEFAULT 'Khác',
     target_amount REAL NOT NULL DEFAULT 0 CHECK (target_amount >= 0),
@@ -574,22 +487,9 @@ CREATE TABLE IF NOT EXISTS goals (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS shared_expenses (
-    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-    title TEXT NOT NULL,
-    amount REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
-    payer TEXT NOT NULL DEFAULT '',
-    category TEXT NOT NULL DEFAULT 'Khác',
-    expense_date TEXT NOT NULL DEFAULT CURRENT_DATE,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE IF NOT EXISTS freelancer_clients (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     contact TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
@@ -599,7 +499,6 @@ CREATE TABLE IF NOT EXISTS freelancer_clients (
 CREATE TABLE IF NOT EXISTS freelancer_projects (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     client_id TEXT REFERENCES freelancer_clients(id) ON DELETE SET NULL,
     name TEXT NOT NULL,
     project_value REAL NOT NULL DEFAULT 0 CHECK (project_value >= 0),
@@ -612,7 +511,6 @@ CREATE TABLE IF NOT EXISTS freelancer_projects (
 CREATE TABLE IF NOT EXISTS calendar_events (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     event_date TEXT NOT NULL,
     category TEXT NOT NULL DEFAULT 'Khác',
@@ -624,7 +522,6 @@ CREATE TABLE IF NOT EXISTS calendar_events (
 CREATE TABLE IF NOT EXISTS saving_challenges (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     target_amount REAL NOT NULL DEFAULT 0 CHECK (target_amount >= 0),
     saved_amount REAL NOT NULL DEFAULT 0 CHECK (saved_amount >= 0),
@@ -637,20 +534,15 @@ CREATE TABLE IF NOT EXISTS saving_challenges (
 CREATE TABLE IF NOT EXISTS tool_records (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     tool_key TEXT NOT NULL,
     title TEXT NOT NULL,
     payload TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_household_members_user ON household_members(user_id);
-CREATE INDEX IF NOT EXISTS idx_household_members_household ON household_members(household_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions(user_id, transaction_date DESC);
-CREATE INDEX IF NOT EXISTS idx_transactions_household_date ON transactions(household_id, transaction_date DESC);
+CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets(user_id, budget_month);
 CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
-CREATE INDEX IF NOT EXISTS idx_goals_household ON goals(household_id);
-CREATE INDEX IF NOT EXISTS idx_shared_expenses_household_date ON shared_expenses(household_id, expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_clients_user ON freelancer_clients(user_id);
 CREATE INDEX IF NOT EXISTS idx_projects_user ON freelancer_projects(user_id);
 CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, event_date);
@@ -701,7 +593,7 @@ def auth_screen():
     <div class="hero">
       <h1>FINANCELIFE 3.0</h1>
       <p>ỨNG DỤNG QUẢN LÝ TÀI CHÍNH CÁ NHÂN</p>
-      <p>Theo dõi tiền vào – tiền ra, lập kế hoạch tiết kiệm và quản lý tài chính gia đình hoặc công việc tự do.</p>
+      <p>Ghi chép thu – chi, lập ngân sách, theo dõi mục tiêu và phân tích tình hình tài chính riêng của bạn.</p>
     </div>
     """, unsafe_allow_html=True)
     left, right = st.columns([1.05, .95], gap="large")
@@ -710,10 +602,9 @@ def auth_screen():
         st.markdown("""
         - 💰 Ghi lại các khoản thu nhập và chi tiêu
         - 🎯 Đặt mục tiêu và theo dõi số tiền tiết kiệm
-        - ❤️ Quản lý khoản chi chung với gia đình hoặc người đồng hành
         - 💼 Theo dõi khách hàng, dự án và khoản cần thu
         """)
-        st.info("Mỗi email có một tài khoản riêng. Thu nhập, chi tiêu, hồ sơ và mục tiêu được lưu riêng; chỉ dữ liệu bạn chủ động đưa vào không gian chung mới được chia sẻ.")
+        st.info("Mỗi email là một tài khoản riêng. Bạn tự ghi dữ liệu và chỉ xem được báo cáo tài chính của chính mình.")
     with right:
         if not USE_TURSO:
             st.warning(
@@ -750,7 +641,7 @@ def auth_screen():
                         st.rerun()
                 except Exception as e:
                     st.error(f"Đăng nhập thất bại: {e}")
-        st.caption("Mật khẩu tối thiểu 10 ký tự. Mỗi email có một không gian dữ liệu riêng.")
+        st.caption("Mật khẩu tối thiểu 10 ký tự. Mỗi email có hồ sơ và dữ liệu tài chính riêng.")
 
 try:
     # Turso Cloud is durable across Streamlit restarts. Local SQLite is development-only.
@@ -789,277 +680,402 @@ except Exception:
     st.stop()
 
 # =========================================================
-# HOUSEHOLD MANAGEMENT
+# PERSONAL ACCOUNT NAVIGATION
 # =========================================================
-try:
-    st.session_state.households = get_households()
-except Exception as e:
-    st.session_state.households = []
-    st.error(f"Không tải được danh sách gia đình: {e}")
-
 with st.sidebar:
     st.markdown("## 💸 FINANCELIFE")
-    st.caption("SMART PERSONAL FINANCE")
+    st.caption("QUẢN LÝ TÀI CHÍNH CÁ NHÂN")
     st.write(f"👤 {st.session_state.get('display_name') or st.session_state.user_email}")
     if USE_TURSO:
         st.caption("Lưu trữ: Turso Cloud • Đồng bộ trực tuyến")
     else:
         st.caption("Lưu trữ: SQLite cục bộ • Chỉ dùng thử nghiệm")
-    household_options = {"Cá nhân": None}
-    for h in st.session_state.households:
-        household_options[f"🏡 {h['name']}"] = h["id"]
-    current_id = st.session_state.get("active_household_id")
-    labels = list(household_options.keys())
-    selected_label = next((k for k,v in household_options.items() if v == current_id), "Cá nhân")
-    selected = st.selectbox("Không gian đang xem", labels, index=labels.index(selected_label))
-    st.session_state.active_household_id = household_options[selected]
     st.markdown("### MENU CHỨC NĂNG")
     navigation = {
         "Tổng quan": {
-            "🏠 Tổng quan tài chính": "🏠 Dashboard",
+            "🏠 Kết quả tài chính tháng này": "🏠 Dashboard",
         },
-        "Quản lý tiền bạc": {
-            "💳 Ghi nhận thu – chi": "💳 Smart Expense Tracker",
+        "Ghi chép của tôi": {
+            "💰 Ghi nhận thu nhập": "💰 Ghi nhận thu nhập",
+            "🧾 Ghi nhận chi tiêu": "🧾 Ghi nhận chi tiêu",
+            "📚 Lịch sử thu – chi": "📚 Lịch sử thu – chi",
+        },
+        "Kế hoạch cá nhân": {
+            "📊 Ngân sách theo danh mục": "📊 Ngân sách cá nhân",
             "🎯 Mục tiêu tiết kiệm": "🌈 Dream Goals",
-            "📅 Lịch thanh toán và sự kiện": "📅 Financial Calendar",
+            "📅 Lịch tài chính của tôi": "📅 Financial Calendar",
             "🏆 Thử thách tiết kiệm": "🏆 Saving Challenge",
         },
-        "Gia đình và công việc": {
-            "❤️ Tài chính gia đình / cặp đôi": "❤️ Couple Finance",
-            "💼 Quản lý công việc Freelancer": "💼 Freelancer Workspace",
+        "Công việc cá nhân": {
+            "💼 Công việc Freelancer": "💼 Freelancer Workspace",
         },
-        "Phân tích và tính toán": {
-            "📊 Phân tích tình hình tài chính": "🤖 AI Financial Assistant",
-            "🧮 Giới thiệu 7 công cụ tính toán": "— 7 CÔNG CỤ TÀI CHÍNH —",
-            "⏱️ Tính giá dịch vụ Freelancer": "⏱️ Rate Calculator",
-            "🧾 Ước tính thuế thu nhập cá nhân": "🧾 Thuế TNCN Freelancer",
+        "Phân tích & công cụ": {
+            "📈 Phân tích tài chính của tôi": "🤖 AI Financial Assistant",
+            "🧮 Giới thiệu 7 công cụ": "— 7 CÔNG CỤ TÀI CHÍNH —",
+            "⏱️ Tính giá dịch vụ": "⏱️ Rate Calculator",
+            "🧾 Ước tính thuế thu nhập": "🧾 Thuế TNCN Freelancer",
             "🫙 Phân bổ khoản thu nhập": "🫙 Chia dòng tiền",
-            "📄 Lập báo giá cho khách hàng": "📄 Báo giá & Invoice",
-            "⚖️ Chia chi phí theo thu nhập": "⚖️ Fair Split Calculator",
-            "🎉 Dự trù cưới hoặc sinh con": "🎯 Wedding / Baby Budget",
-            "🌱 Tính số tiền tiết kiệm mỗi tháng": "🌱 Goal Savings Calculator",
+            "📄 Lập báo giá cá nhân": "📄 Báo giá & Invoice",
+            "⚖️ Phân bổ ngân sách 50/30/20": "⚖️ Personal Budget Split",
+            "🧳 Dự trù chi phí cá nhân": "🎯 Personal Expense Plan",
+            "🌱 Tính tiền tiết kiệm mỗi tháng": "🌱 Goal Savings Calculator",
         },
-        "Cá nhân và hướng dẫn": {
-            "👤 Hồ sơ tài chính cá nhân": "👤 Hồ sơ tài chính cá nhân",
-            "📘 Giới thiệu và hướng dẫn sử dụng": "📘 Giới thiệu & Hướng dẫn",
-            "⚙️ Hồ sơ và tài khoản": "⚙️ Hồ sơ & Tài khoản",
+        "Tài khoản & hướng dẫn": {
+            "👤 Hồ sơ tài chính của tôi": "👤 Hồ sơ tài chính cá nhân",
+            "📘 Giới thiệu và hướng dẫn": "📘 Giới thiệu & Hướng dẫn",
+            "⚙️ Tài khoản của tôi": "⚙️ Hồ sơ & Tài khoản",
         },
     }
     group_names = list(navigation.keys())
     current_group = st.selectbox("Nhóm chức năng", group_names, key="nav_group")
     selected_label = st.selectbox("Chọn chức năng", list(navigation[current_group].keys()), key="nav_page")
     page = navigation[current_group][selected_label]
-    st.caption("Chọn nhóm trước, sau đó chọn chức năng cần dùng.")
+    st.caption("Mỗi tài khoản tự nhập dữ liệu và chỉ xem kết quả tài chính của chính mình.")
     st.divider()
     if st.button("Đăng xuất", use_container_width=True):
-        for k in ["authenticated","user_id","user_email","display_name","active_household_id","households"]:
+        for k in ["authenticated", "user_id", "user_email", "display_name"]:
             st.session_state.pop(k, None)
         st.rerun()
 
 st.markdown("## 💸 FINANCELIFE")
-st.caption("Quản lý thu – chi • Lập kế hoạch tiết kiệm • Theo dõi tài chính gia đình và công việc")
+st.caption("Mỗi người tự ghi nhận dữ liệu • Hệ thống tổng hợp và phân tích riêng cho từng tài khoản")
 st.divider()
 
 uid = st.session_state.user_id
-hid = current_household_id()
 
 # =========================================================
 # GIỚI THIỆU VÀ HƯỚNG DẪN SỬ DỤNG
 # =========================================================
 if page == "📘 Giới thiệu & Hướng dẫn":
-    heading("Giới thiệu FINANCELIFE", "Một ứng dụng giúp người dùng ghi nhận, theo dõi và lập kế hoạch cho các khoản tiền trong cuộc sống.")
-    st.markdown("### 1. FINANCELIFE dùng để làm gì?")
-    st.write("FINANCELIFE hỗ trợ người dùng quản lý tài chính cá nhân trên một giao diện thống nhất. Người dùng có thể ghi lại thu nhập và chi tiêu, đặt mục tiêu tiết kiệm, theo dõi khoản chi chung và quản lý các công việc Freelancer.")
+    heading("FINANCELIFE là gì?", "Ứng dụng giúp mỗi người tự ghi chép và hiểu rõ tình hình tài chính của chính mình.")
+    st.markdown("### 1. Mục tiêu của ứng dụng")
+    st.write("FINANCELIFE là sổ quản lý tài chính cá nhân. Mỗi người tạo một tài khoản riêng, tự nhập các khoản thu nhập, chi tiêu, ngân sách, khoản nợ và mục tiêu tiết kiệm. Hệ thống chỉ lấy dữ liệu của tài khoản đang đăng nhập để tính toán và đưa ra kết quả tương ứng.")
 
-    st.markdown("### 2. Cách sử dụng theo 5 bước")
+    st.markdown("### 2. Bạn cần nhập những thông tin nào?")
+    input_sections = [
+        ["Hồ sơ cá nhân", "Nghề nghiệp, nguồn thu nhập, mức thu nhập dự kiến, chi phí cố định, khoản nợ và số tiền tiết kiệm hiện có."],
+        ["Thu nhập", "Mỗi khoản tiền nhận được: lương, làm thêm, kinh doanh, freelance hoặc nguồn thu khác."],
+        ["Chi tiêu", "Mỗi khoản tiền đã sử dụng: ăn uống, nhà ở, đi lại, học tập, mua sắm, giải trí và các khoản khác."],
+        ["Ngân sách", "Số tiền tối đa bạn dự định chi trong tháng cho từng danh mục."],
+        ["Mục tiêu tiết kiệm cá nhân", "Tên mục tiêu, số tiền cần có, số tiền đã dành dụm và thời hạn mong muốn."],
+        ["Công việc cá nhân", "Thông tin khách hàng, dự án, giá trị công việc và số tiền đã nhận nếu bạn làm Freelancer."],
+    ]
+    st.table(pd.DataFrame(input_sections, columns=["Phân mục", "Thông tin người dùng tự nhập"]))
+
+    st.markdown("### 3. Hệ thống đưa ra kết quả như thế nào?")
+    result_sections = [
+        ["Tổng quan tháng", "Tổng thu nhập, tổng chi tiêu, số tiền còn lại và tiến độ mục tiêu."],
+        ["Theo dõi ngân sách", "So sánh ngân sách bạn đặt ra với số tiền đã chi thực tế ở từng danh mục."],
+        ["Phân tích cá nhân", "Tính tỷ lệ chi tiêu, thặng dư ước tính, quỹ dự phòng và chỉ ra danh mục chi lớn."],
+        ["Gợi ý hành động", "Đưa ra gợi ý dựa trên thu nhập, chi tiêu, khoản nợ, quỹ dự phòng và mục tiêu mà bạn khai báo."],
+    ]
+    st.table(pd.DataFrame(result_sections, columns=["Kết quả", "Cách hệ thống sử dụng dữ liệu"]))
+
+    st.markdown("### 4. Quy trình sử dụng đơn giản")
     steps = [
-        ("Bước 1 – Tạo tài khoản", "Đăng ký bằng email và mật khẩu để có không gian dữ liệu riêng."),
-        ("Bước 2 – Khai báo hồ sơ", "Nhập nghề nghiệp, thu nhập, chi phí và mục tiêu để hệ thống hiểu bối cảnh tài chính."),
-        ("Bước 3 – Ghi nhận thu và chi", "Mỗi khi nhận tiền hoặc chi tiền, thêm một giao dịch với ngày, số tiền và danh mục."),
-        ("Bước 4 – Lập kế hoạch", "Tạo mục tiêu tiết kiệm, lịch thanh toán hoặc dùng các công cụ tính toán phù hợp."),
-        ("Bước 5 – Xem lại kết quả", "Mở Tổng quan tài chính hoặc Phân tích tình hình tài chính để theo dõi dữ liệu đã nhập."),
+        ("Bước 1 – Tạo tài khoản", "Mỗi người đăng ký bằng email riêng để có dữ liệu độc lập."),
+        ("Bước 2 – Khai báo hồ sơ", "Nhập tình hình tài chính ban đầu của bản thân."),
+        ("Bước 3 – Ghi chép mỗi ngày", "Thêm khoản thu nhập và chi tiêu ngay khi phát sinh."),
+        ("Bước 4 – Lập kế hoạch", "Đặt ngân sách tháng và mục tiêu tiết kiệm."),
+        ("Bước 5 – Xem kết quả", "Mở Tổng quan hoặc Phân tích tài chính để xem báo cáo được tính từ dữ liệu đã nhập."),
     ]
     for title, detail in steps:
         with st.container(border=True):
             st.markdown(f"**{title}**")
             st.write(detail)
 
-    st.markdown("### 3. Các nhóm chức năng chính")
-    modules = [
-        ["Tổng quan tài chính", "Tổng hợp số tiền thu, số tiền chi, chênh lệch thu – chi và mục tiêu đang theo dõi."],
-        ["Ghi nhận thu – chi", "Lưu từng khoản thu nhập hoặc chi tiêu theo ngày và danh mục."],
-        ["Mục tiêu và tiết kiệm", "Đặt mục tiêu, cập nhật tiến độ và tính số tiền cần tiết kiệm định kỳ."],
-        ["Tài chính gia đình", "Tạo không gian chung để các thành viên chủ động chia sẻ khoản chi gia đình."],
-        ["Quản lý Freelancer", "Theo dõi khách hàng, dự án, giá trị hợp đồng và khoản thanh toán."],
-        ["Lịch và thử thách", "Nhắc người dùng các mốc tài chính và theo dõi kế hoạch tiết kiệm."],
-        ["Phân tích và 7 công cụ", "Tính toán các chỉ số hoặc ước tính theo dữ liệu người dùng nhập."],
-    ]
-    st.table(pd.DataFrame(modules, columns=["Nhóm chức năng", "Công dụng"] ))
-
-    st.markdown("### 4. Dữ liệu được xử lý như thế nào?")
-    flow_cols = st.columns(3)
-    flow_cols[0].markdown("**1. Người dùng nhập**")
-    flow_cols[0].info("Thu nhập, chi tiêu, hồ sơ và mục tiêu")
-    flow_cols[1].markdown("**2. Streamlit xử lý**")
-    flow_cols[1].info("Kiểm tra dữ liệu, tính toán và hiển thị kết quả")
-    flow_cols[2].markdown("**3. Turso lưu trữ**")
-    flow_cols[2].info("Lưu dữ liệu trực tuyến để tải lại khi đăng nhập")
-    st.caption("Luồng tổng quát: Người dùng → Giao diện Streamlit → Xử lý bằng Python → Cơ sở dữ liệu Turso → Hiển thị kết quả.")
-
-    st.markdown("### 5. Quyền riêng tư và tài khoản")
-    st.write("Mỗi tài khoản FINANCELIFE có mã người dùng riêng. Các hồ sơ, giao dịch, mục tiêu và kết quả tính toán được gắn với mã tài khoản đó. Dữ liệu chỉ được chia sẻ trong không gian gia đình khi người dùng chủ động tạo hoặc tham gia không gian chung.")
-    st.write("Mật khẩu được băm bằng bcrypt trước khi lưu. Người dùng FINANCELIFE không cần đăng nhập Turso; Turso chỉ là nơi lưu dữ liệu phía sau ứng dụng.")
+    st.markdown("### 5. Dữ liệu cá nhân được tách như thế nào?")
+    st.info("Ví dụ: tài khoản A chỉ nhìn thấy giao dịch, ngân sách và mục tiêu do A nhập. Tài khoản B chỉ nhìn thấy dữ liệu do B nhập. Khi đăng nhập, hệ thống lấy mã tài khoản hiện tại để lọc dữ liệu trước khi hiển thị hoặc tính toán.")
+    st.caption("Luồng xử lý: Người dùng nhập dữ liệu → Streamlit nhận dữ liệu → Python tính toán theo user_id → Turso lưu trữ → FINANCELIFE hiển thị kết quả riêng cho tài khoản đó.")
 
     st.markdown("### 6. Công nghệ sử dụng")
     tech = [
-        ["Streamlit", "Xây dựng giao diện web và các biểu mẫu tương tác."],
-        ["Python", "Xử lý dữ liệu và thực hiện các công thức tính toán."],
-        ["Pandas", "Tổng hợp và xử lý bảng dữ liệu."],
-        ["Plotly", "Trực quan hóa cơ cấu thu – chi và tiến độ."],
-        ["Turso", "Lưu trữ dữ liệu trực tuyến, tương thích với SQLite / libSQL."],
+        ["Streamlit", "Xây dựng giao diện web và biểu mẫu nhập liệu."],
+        ["Python", "Kiểm tra dữ liệu và thực hiện công thức tính toán."],
+        ["Pandas", "Tổng hợp thu nhập, chi tiêu và ngân sách."],
+        ["Plotly", "Trực quan hóa kết quả bằng biểu đồ."],
+        ["Turso", "Lưu trữ trực tuyến dữ liệu riêng của từng tài khoản."],
         ["bcrypt", "Băm mật khẩu trước khi lưu vào cơ sở dữ liệu."],
     ]
-    st.table(pd.DataFrame(tech, columns=["Công nghệ", "Vai trò trong ứng dụng"]))
+    st.table(pd.DataFrame(tech, columns=["Công nghệ", "Vai trò"]))
 
-    st.markdown("### 7. Gợi ý trình bày với giảng viên")
-    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Streamlit và Python. Người dùng tạo tài khoản, nhập hồ sơ và ghi nhận các khoản thu – chi. Từ dữ liệu đó, hệ thống tổng hợp trên Dashboard, hỗ trợ lập mục tiêu tiết kiệm, quản lý chi phí gia đình hoặc công việc Freelancer và cung cấp các công cụ tính toán. Dữ liệu được lưu trên Turso Cloud và phân tách theo từng tài khoản để người dùng có thể đăng nhập lại và tiếp tục sử dụng.")
-    st.caption("Lưu ý khi thuyết trình: phần Phân tích tình hình tài chính hiện dùng công thức và quy tắc lập trình sẵn, không nên giới thiệu đây là mô hình AI tạo sinh.")
+    st.markdown("### 7. Đoạn giới thiệu để trình bày với giảng viên")
+    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo tài khoản riêng và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của tài khoản đang đăng nhập, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. Dữ liệu của các tài khoản được lưu riêng trên Turso Cloud, vì vậy mỗi người chỉ xem được kết quả từ thông tin do chính mình nhập.")
+    st.caption("Phần phân tích sử dụng công thức và quy tắc được lập trình sẵn; không phải chatbot AI tạo sinh hoặc mô hình học máy.")
 
 # =========================================================
 # DASHBOARD
 # =========================================================
 if page == "🏠 Dashboard":
-    heading("Tổng quan tài chính", "Xem nhanh bạn đã ghi nhận bao nhiêu tiền thu vào, chi ra và các mục tiêu đang thực hiện.")
+    current_month = date.today().strftime("%Y-%m")
+    heading("Tổng quan tài chính tháng này", "Các chỉ số dưới đây chỉ được tính từ dữ liệu bạn đã nhập trong tài khoản hiện tại.")
     try:
-        tx = db_select("transactions", filters=[("eq", ("user_id", uid))], order=("transaction_date", True))
-        # Also include household rows; RLS returns shared rows. Deduplicate by id.
-        if hid:
-            shared = db_select("transactions", filters=[("eq", ("household_id", hid))], order=("transaction_date", True))
-            tx = list({r["id"]: r for r in tx + shared}.values())
-        goals = db_select("goals", filters=[("eq", ("user_id", uid))])
-        projects = db_select("freelancer_projects", filters=[("eq", ("user_id", uid))])
-        income = sum(safe_float(r.get("amount")) for r in tx if r.get("kind") == "income")
-        expenses = sum(safe_float(r.get("amount")) for r in tx if r.get("kind") == "expense")
+        tx = db_select("transactions", order=("transaction_date", True), limit=2000)
+        goals = db_select("goals", order=("created_at", True))
+        budgets = db_select("budgets", filters=[("eq", ("budget_month", current_month))], limit=300)
+        tdf = pd.DataFrame(tx)
+        if not tdf.empty:
+            tdf["amount"] = pd.to_numeric(tdf["amount"], errors="coerce").fillna(0)
+            month_df = tdf[tdf["transaction_date"].astype(str).str.startswith(current_month)]
+            income = float(month_df.loc[month_df["kind"] == "income", "amount"].sum())
+            expenses = float(month_df.loc[month_df["kind"] == "expense", "amount"].sum())
+        else:
+            month_df = pd.DataFrame(columns=["transaction_date", "title", "kind", "category", "amount"])
+            income = expenses = 0.0
         balance = income - expenses
+        savings_target = sum(safe_float(g.get("target_amount")) for g in goals)
+        savings_saved = sum(safe_float(g.get("saved_amount")) for g in goals)
         metrics([
-            ("Tổng tiền đã thu", money(income), "Cộng tất cả giao dịch thu nhập đã lưu."),
-            ("Tổng tiền đã chi", money(expenses), "Cộng tất cả giao dịch chi tiêu đã lưu."),
-            ("Chênh lệch thu – chi", money(balance), "Tổng tiền thu trừ tổng tiền chi."),
-            ("Mục tiêu đang theo dõi", str(len(goals)), "")
+            ("Thu nhập tháng này", money(income), "Tổng các khoản thu được ghi nhận trong tháng hiện tại."),
+            ("Chi tiêu tháng này", money(expenses), "Tổng các khoản chi được ghi nhận trong tháng hiện tại."),
+            ("Còn lại trong tháng", money(balance), "Thu nhập tháng này trừ chi tiêu tháng này."),
+            ("Mục tiêu tiết kiệm cá nhân", f"{len(goals)} mục tiêu", "Số mục tiêu cá nhân bạn đã tạo."),
         ])
-        with st.expander("Cách đọc 4 chỉ số trên"):
-            st.write("**Tổng tiền đã thu:** cộng các khoản thu nhập bạn đã ghi nhận.")
-            st.write("**Tổng tiền đã chi:** cộng các khoản chi tiêu bạn đã ghi nhận.")
-            st.write("**Chênh lệch thu – chi:** lấy tổng thu trừ tổng chi; số dương nghĩa là tiền thu đang lớn hơn tiền chi trong dữ liệu đã nhập.")
-            st.write("**Mục tiêu đang theo dõi:** số mục tiêu tiết kiệm bạn đã tạo.")
-        col1, col2 = st.columns([1.2, .8])
-        with col1:
-            if tx:
-                tdf = pd.DataFrame(tx)
-                tdf["amount"] = pd.to_numeric(tdf["amount"], errors="coerce").fillna(0)
-                by_kind = tdf.groupby("kind", as_index=False)["amount"].sum()
-                by_kind["kind"] = by_kind["kind"].map({"income":"Thu nhập","expense":"Chi tiêu"}).fillna(by_kind["kind"])
-                plot_pie(by_kind, "kind", "amount", "Cơ cấu thu nhập và chi tiêu")
+        st.caption(f"Kỳ báo cáo: {date.today():%m/%Y}. Số liệu sẽ thay đổi khi bạn thêm hoặc xóa giao dịch.")
+        left, right = st.columns([1.15, .85])
+        with left:
+            if not month_df.empty:
+                by_kind = month_df.groupby("kind", as_index=False)["amount"].sum()
+                by_kind["kind"] = by_kind["kind"].map({"income": "Thu nhập", "expense": "Chi tiêu"}).fillna(by_kind["kind"])
+                plot_pie(by_kind, "kind", "amount", "Tỷ trọng thu nhập và chi tiêu tháng này")
             else:
-                st.info("Bạn chưa ghi nhận giao dịch nào. Hãy bắt đầu bằng mục **Ghi nhận thu – chi** ở menu bên trái.")
-        with col2:
-            st.markdown("#### Công việc Freelancer")
-            st.metric("Tổng dự án", len(projects))
-            active = len([p for p in projects if p.get("status") not in ("Hoàn thành","Đã hủy")])
-            st.metric("Dự án đang thực hiện", active)
-            st.markdown("#### Gợi ý nhanh")
-            if expenses > income and income > 0:
-                st.warning("Chi tiêu đang cao hơn thu nhập đã ghi nhận.")
-            elif income > 0:
-                st.success("Dòng tiền ghi nhận đang dương.")
+                st.info("Bạn chưa ghi nhận giao dịch trong tháng này. Hãy bắt đầu bằng mục Ghi nhận thu nhập hoặc Ghi nhận chi tiêu.")
+        with right:
+            st.markdown("#### Kết quả nhanh")
+            if income > 0:
+                expense_ratio = expenses / income
+                st.metric("Tỷ lệ chi tiêu / thu nhập", f"{expense_ratio:.1%}")
+                if balance < 0:
+                    st.error("Chi tiêu đang cao hơn thu nhập được ghi nhận trong tháng.")
+                elif expense_ratio >= .8:
+                    st.warning("Bạn đang sử dụng phần lớn thu nhập. Hãy xem lại các khoản chi linh hoạt.")
+                else:
+                    st.success("Dòng tiền tháng này đang dương. Hãy duy trì ghi chép đều đặn.")
             else:
-                st.info("Thêm thu nhập và chi tiêu để nhận phân tích.")
-        if tx:
-            st.markdown("#### Giao dịch gần đây")
-            show = pd.DataFrame(tx).sort_values("transaction_date", ascending=False).head(8)
-            cols = [c for c in ["transaction_date","title","kind","category","amount"] if c in show.columns]
+                st.info("Hãy ghi nhận thu nhập để hệ thống tính tỷ lệ chi tiêu.")
+            if savings_target > 0:
+                st.metric("Tiến độ các mục tiêu", f"{min(savings_saved / savings_target, 1):.1%}")
+                st.progress(min(savings_saved / savings_target, 1))
+            else:
+                st.caption("Bạn chưa tạo mục tiêu tiết kiệm.")
+        if budgets:
+            planned = sum(safe_float(b.get("planned_amount")) for b in budgets)
+            budget_categories = {str(b.get("category", "")) for b in budgets}
+            budgeted_actual = 0.0
+            if not month_df.empty:
+                budgeted_actual = float(month_df.loc[
+                    (month_df["kind"] == "expense") & month_df["category"].astype(str).isin(budget_categories),
+                    "amount"
+                ].sum())
+            st.markdown("#### Ngân sách cá nhân tháng này")
+            st.metric("Tổng ngân sách đã lập", money(planned))
+            if planned > 0:
+                st.caption(f"Đã chi {money(budgeted_actual)} trong các danh mục đã lập ngân sách.")
+                st.progress(min(budgeted_actual / planned, 1))
+        if not month_df.empty:
+            st.markdown("#### Giao dịch gần đây trong tháng")
+            show = month_df.sort_values("transaction_date", ascending=False).head(8)
+            cols = [c for c in ["transaction_date", "title", "kind", "category", "amount"] if c in show.columns]
             st.dataframe(show[cols], use_container_width=True, hide_index=True)
-        records = db_select("tool_records", filters=[("eq", ("user_id", uid))], order=("created_at", True), limit=8)
-        if records:
-            st.markdown("#### Các phép tính đã lưu")
-            st.dataframe(pd.DataFrame(records)[["created_at","tool_key","title"]], use_container_width=True, hide_index=True)
+        if tx:
+            with st.expander("Xem tổng hợp từ tất cả giao dịch đã ghi nhận"):
+                all_income = float(tdf.loc[tdf["kind"] == "income", "amount"].sum())
+                all_expenses = float(tdf.loc[tdf["kind"] == "expense", "amount"].sum())
+                metrics([
+                    ("Tổng thu từ trước đến nay", money(all_income), "Tất cả giao dịch thu nhập đã lưu."),
+                    ("Tổng chi từ trước đến nay", money(all_expenses), "Tất cả giao dịch chi tiêu đã lưu."),
+                    ("Chênh lệch lũy kế", money(all_income - all_expenses), "Tổng thu trừ tổng chi từ trước đến nay."),
+                ])
     except Exception as e:
-        notify_error("Không tải được Dashboard", e)
+        notify_error("Không tải được Tổng quan tài chính", e)
 
 # =========================================================
 # SMART EXPENSE TRACKER
 # =========================================================
-elif page == "💳 Smart Expense Tracker":
-    heading("Ghi nhận thu – chi", "Nhập mỗi khoản tiền bạn nhận được hoặc đã sử dụng. Hệ thống sẽ lưu lại để tổng hợp ở trang Tổng quan.")
-    with st.form("transaction_form", clear_on_submit=True):
-        c1,c2,c3 = st.columns(3)
+elif page in {"💰 Ghi nhận thu nhập", "🧾 Ghi nhận chi tiêu"}:
+    is_income = page == "💰 Ghi nhận thu nhập"
+    kind = "income" if is_income else "expense"
+    section_title = "Ghi nhận thu nhập cá nhân" if is_income else "Ghi nhận chi tiêu cá nhân"
+    heading(section_title, "Mỗi khoản bạn nhập sẽ được lưu trong tài khoản riêng và dùng để cập nhật báo cáo tài chính của bạn.")
+    categories = (
+        ["Lương", "Freelance", "Kinh doanh", "Thưởng", "Đầu tư", "Trợ cấp", "Nguồn thu khác"]
+        if is_income else
+        ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Khác"]
+    )
+    with st.form("transaction_form_" + kind, clear_on_submit=True):
+        c1, c2 = st.columns(2)
         with c1:
-            kind = st.selectbox("Loại giao dịch", ["expense","income"], format_func=lambda x: "Chi tiêu" if x=="expense" else "Thu nhập")
-            title = st.text_input("Tên giao dịch", placeholder="Ví dụ: Tiền thuê nhà")
-        with c2:
+            title = st.text_input("Tên khoản thu" if is_income else "Tên khoản chi", placeholder="Ví dụ: Lương tháng 11" if is_income else "Ví dụ: Tiền ăn trưa")
             amount = st.number_input("Số tiền (VNĐ)", min_value=0.0, step=50000.0, format="%.0f")
-            category = st.selectbox("Danh mục", ["Ăn uống","Nhà ở","Di chuyển","Mua sắm","Giải trí","Sức khỏe","Giáo dục","Lương","Freelance","Đầu tư","Khác"])
-        with c3:
-            tx_date = st.date_input("Ngày giao dịch", value=date.today())
-            scope = st.selectbox("Lưu tại", ["Cá nhân","Không gian gia đình"] if st.session_state.households else ["Cá nhân"])
-        note = st.text_area("Ghi chú", height=70)
-        receipt = st.file_uploader("Ảnh hóa đơn (tùy chọn, PNG/JPG/WEBP)", type=["png","jpg","jpeg","webp"], key="transaction_receipt")
-        submitted = st.form_submit_button("Lưu giao dịch", type="primary", use_container_width=True)
+        with c2:
+            category = st.selectbox("Nguồn thu" if is_income else "Nhóm chi tiêu", categories)
+            tx_date = st.date_input("Ngày phát sinh", value=date.today())
+        note = st.text_area("Ghi chú (không bắt buộc)", height=70)
+        receipt = st.file_uploader("Ảnh chứng từ (không bắt buộc, PNG/JPG/WEBP)", type=["png", "jpg", "jpeg", "webp"], key="transaction_receipt_" + kind)
+        submitted = st.form_submit_button("Lưu khoản thu nhập" if is_income else "Lưu khoản chi tiêu", type="primary", use_container_width=True)
     if submitted:
         if not title.strip() or amount <= 0:
-            st.error("Vui lòng nhập tên giao dịch và số tiền lớn hơn 0.")
+            st.error("Vui lòng nhập tên khoản và số tiền lớn hơn 0.")
         else:
             try:
-                target_hid = hid if scope == "Không gian gia đình" else None
                 receipt_path = upload_private_image(receipt, "receipts") if receipt else None
                 insert_owned("transactions", {
                     "title": title.strip(), "kind": kind, "amount": amount,
                     "category": category, "transaction_date": tx_date.isoformat(),
                     "note": note, "receipt_path": receipt_path
-                }, target_hid)
-                st.success("Đã lưu giao dịch.")
+                })
+                st.success("Đã lưu khoản thu nhập của bạn." if is_income else "Đã lưu khoản chi tiêu của bạn.")
                 st.rerun()
             except Exception as e:
-                notify_error("Không lưu được giao dịch", e)
+                notify_error("Không lưu được dữ liệu", e)
     st.divider()
     try:
-        rows = db_select("transactions", filters=[("eq",("user_id",uid))], order=("transaction_date",True))
-        if hid:
-            rows += db_select("transactions", filters=[("eq",("household_id",hid))], order=("transaction_date",True))
-        rows = list({r["id"]:r for r in rows}.values())
+        rows = db_select("transactions", filters=[("eq", ("kind", kind))], order=("transaction_date", True), limit=500)
         if rows:
             df = pd.DataFrame(rows)
             df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0)
-            f1,f2 = st.columns(2)
-            with f1:
-                st.metric("Tổng thu", money(df.loc[df.kind=="income","amount"].sum()))
-            with f2:
-                st.metric("Tổng chi", money(df.loc[df.kind=="expense","amount"].sum()))
-            st.dataframe(df[["transaction_date","title","kind","category","amount","note"]], use_container_width=True, hide_index=True)
-            ids = {f"{r['transaction_date']} • {r['title']} • {money(r['amount'])}":r["id"] for r in rows}
-            selected_tx = st.selectbox("Chọn giao dịch để xóa", ["—"]+list(ids.keys()))
-            if selected_tx != "—" and st.button("Xóa giao dịch đã chọn"):
+            total = float(df["amount"].sum())
+            st.metric("Tổng thu đã ghi nhận" if is_income else "Tổng chi đã ghi nhận", money(total))
+            st.dataframe(df[["transaction_date", "title", "category", "amount", "note"]], use_container_width=True, hide_index=True)
+            ids = {f"{r['transaction_date']} • {r['title']} • {money(r['amount'])}": r["id"] for r in rows}
+            selected_tx = st.selectbox("Chọn khoản để xóa", ["—"] + list(ids.keys()), key="delete_tx_" + kind)
+            if selected_tx != "—" and st.button("Xóa khoản đã chọn", key="delete_tx_btn_" + kind):
                 try:
                     db_delete("transactions", ids[selected_tx])
-                    st.success("Đã xóa giao dịch.")
+                    st.success("Đã xóa khoản đã chọn.")
                     st.rerun()
                 except Exception as e:
-                    notify_error("Không xóa được",e)
+                    notify_error("Không xóa được", e)
         else:
-            st.info("Chưa có giao dịch nào.")
+            st.info("Bạn chưa ghi nhận khoản nào trong phân mục này.")
     except Exception as e:
-        notify_error("Không tải được giao dịch",e)
+        notify_error("Không tải được dữ liệu", e)
+
+elif page == "📚 Lịch sử thu – chi":
+    heading("Lịch sử thu – chi của tôi", "Xem tất cả các giao dịch bạn đã tự nhập. Bạn có thể lọc theo loại và theo tháng.")
+    try:
+        rows = db_select("transactions", order=("transaction_date", True), limit=2000)
+        if rows:
+            df = pd.DataFrame(rows)
+            df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0)
+            df["Loại"] = df["kind"].map({"income": "Thu nhập", "expense": "Chi tiêu"})
+            month_options = sorted(df["transaction_date"].astype(str).str[:7].dropna().unique().tolist(), reverse=True)
+            f1, f2 = st.columns(2)
+            with f1:
+                selected_kind = st.selectbox("Loại giao dịch", ["Tất cả", "Thu nhập", "Chi tiêu"])
+            with f2:
+                selected_month = st.selectbox("Tháng", ["Tất cả"] + month_options)
+            view = df.copy()
+            if selected_kind != "Tất cả":
+                view = view[view["Loại"] == selected_kind]
+            if selected_month != "Tất cả":
+                view = view[view["transaction_date"].astype(str).str.startswith(selected_month)]
+            in_total = float(view.loc[view["kind"] == "income", "amount"].sum())
+            out_total = float(view.loc[view["kind"] == "expense", "amount"].sum())
+            metrics([("Tổng thu trong bộ lọc", money(in_total), ""), ("Tổng chi trong bộ lọc", money(out_total), ""), ("Chênh lệch", money(in_total - out_total), "")])
+            st.dataframe(view[["transaction_date", "title", "Loại", "category", "amount", "note"]], use_container_width=True, hide_index=True)
+        else:
+            st.info("Chưa có dữ liệu. Hãy bắt đầu bằng cách ghi nhận thu nhập hoặc chi tiêu.")
+    except Exception as e:
+        notify_error("Không tải được lịch sử giao dịch", e)
+
+# =========================================================
+# PERSONAL MONTHLY BUDGET
+# =========================================================
+elif page == "📊 Ngân sách cá nhân":
+    heading("Ngân sách cá nhân theo danh mục", "Tự đặt giới hạn chi tiêu cho từng nhóm. FINANCELIFE sẽ so sánh kế hoạch với các khoản chi bạn đã ghi nhận.")
+    month_date = st.date_input("Chọn tháng cần lập ngân sách", value=date.today().replace(day=1), key="personal_budget_month")
+    budget_month = month_date.strftime("%Y-%m")
+    categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Khác"]
+    try:
+        old_rows = db_select("budgets", filters=[("eq", ("budget_month", budget_month))], order=("category", False), limit=300)
+        old_map = {r.get("category"): safe_float(r.get("planned_amount")) for r in old_rows}
+        default_budget = pd.DataFrame([
+            {"Danh mục": cat, "Ngân sách dự kiến (VNĐ)": old_map.get(cat, 0)}
+            for cat in categories
+        ])
+        st.markdown("#### 1. Nhập ngân sách dự kiến")
+        st.caption("Điền số tiền tối đa bạn muốn chi trong tháng cho từng danh mục. Có thể để 0 nếu không dùng danh mục đó.")
+        editor = st.data_editor(default_budget, num_rows="dynamic", use_container_width=True, key=f"budget_editor_{budget_month}", column_config={
+            "Danh mục": st.column_config.TextColumn("Danh mục", required=True),
+            "Ngân sách dự kiến (VNĐ)": st.column_config.NumberColumn("Ngân sách dự kiến (VNĐ)", min_value=0, step=100000, format="%d"),
+        })
+        editor["Danh mục"] = editor["Danh mục"].fillna("").astype(str).str.strip()
+        editor["Ngân sách dự kiến (VNĐ)"] = pd.to_numeric(editor["Ngân sách dự kiến (VNĐ)"], errors="coerce").fillna(0).clip(lower=0)
+        if st.button("Lưu ngân sách tháng", type="primary", use_container_width=True):
+            cleaned = editor[editor["Danh mục"] != ""]
+            if cleaned["Danh mục"].duplicated().any():
+                st.error("Tên danh mục bị trùng. Hãy giữ mỗi danh mục một dòng.")
+            else:
+                try:
+                    db_execute("DELETE FROM budgets WHERE user_id=%s AND budget_month=%s", [uid, budget_month])
+                    for _, row in cleaned.iterrows():
+                        if safe_float(row["Ngân sách dự kiến (VNĐ)"]) > 0:
+                            insert_owned("budgets", {
+                                "budget_month": budget_month,
+                                "category": row["Danh mục"],
+                                "planned_amount": float(row["Ngân sách dự kiến (VNĐ)"]),
+                                "note": "Ngân sách do người dùng tự thiết lập",
+                            })
+                    st.success("Đã lưu ngân sách riêng cho tài khoản của bạn.")
+                    st.rerun()
+                except Exception as e:
+                    notify_error("Không lưu được ngân sách", e)
+
+        st.markdown("#### 2. So sánh ngân sách với chi tiêu thực tế")
+        saved_budgets = db_select("budgets", filters=[("eq", ("budget_month", budget_month))], order=("category", False), limit=300)
+        all_tx = db_select("transactions", filters=[("eq", ("kind", "expense"))], order=("transaction_date", True), limit=2000)
+        actual_by_category = {}
+        for tx_row in all_tx:
+            if str(tx_row.get("transaction_date", "")).startswith(budget_month):
+                cat = tx_row.get("category") or "Khác"
+                actual_by_category[cat] = actual_by_category.get(cat, 0.0) + safe_float(tx_row.get("amount"))
+        if saved_budgets:
+            comparison = []
+            for item in saved_budgets:
+                planned = safe_float(item.get("planned_amount"))
+                actual = actual_by_category.get(item.get("category"), 0.0)
+                comparison.append({
+                    "Danh mục": item.get("category"),
+                    "Ngân sách (VNĐ)": planned,
+                    "Đã chi (VNĐ)": actual,
+                    "Còn lại (VNĐ)": planned - actual,
+                    "Mức sử dụng (%)": (actual / planned * 100) if planned else 0,
+                    "Đánh giá": "Vượt ngân sách" if actual > planned else ("Đã sử dụng hết" if planned > 0 and actual == planned else "Trong ngân sách"),
+                })
+            comp_df = pd.DataFrame(comparison)
+            total_planned = float(comp_df["Ngân sách (VNĐ)"].sum())
+            total_actual = float(comp_df["Đã chi (VNĐ)"].sum())
+            metrics([
+                ("Tổng ngân sách", money(total_planned), f"Tháng {budget_month}"),
+                ("Đã chi trong các danh mục", money(total_actual), "Tổng chi thực tế trong các danh mục có ngân sách."),
+                ("Ngân sách còn lại", money(total_planned - total_actual), "Có thể âm nếu đã vượt ngân sách."),
+            ])
+            st.dataframe(comp_df, use_container_width=True, hide_index=True)
+            chart = comp_df.melt(id_vars=["Danh mục"], value_vars=["Ngân sách (VNĐ)", "Đã chi (VNĐ)"], var_name="Loại", value_name="Số tiền")
+            fig = px.bar(chart, x="Danh mục", y="Số tiền", color="Loại", barmode="group", title=f"Ngân sách và chi tiêu thực tế – {budget_month}")
+            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Be Vietnam Pro"), margin=dict(l=8, r=8, t=50, b=8))
+            st.plotly_chart(fig, use_container_width=True)
+            overspent = comp_df[comp_df["Đánh giá"] == "Vượt ngân sách"]
+            if not overspent.empty:
+                st.warning("Một số danh mục đã vượt ngân sách. Bạn nên xem lại các khoản chi tương ứng.")
+            else:
+                st.success("Các danh mục có ngân sách hiện vẫn trong giới hạn bạn đặt ra.")
+        else:
+            st.info("Bạn chưa lưu ngân sách cho tháng này. Điền số tiền ở bảng phía trên rồi chọn Lưu ngân sách tháng.")
+    except Exception as e:
+        notify_error("Không xử lý được ngân sách cá nhân", e)
 
 # =========================================================
 # DREAM GOALS
 # =========================================================
 elif page == "🌈 Dream Goals":
-    heading("Mục tiêu tiết kiệm", "Đặt mục tiêu, nhập số tiền đang có và theo dõi số tiền còn cần tích lũy.")
+    heading("Mục tiêu tiết kiệm cá nhân", "Đặt mục tiêu, nhập số tiền đang có và theo dõi số tiền còn cần tích lũy.")
     with st.form("goal_form", clear_on_submit=True):
         c1,c2 = st.columns(2)
         with c1:
             goal_name = st.text_input("Tên mục tiêu", placeholder="Mua căn hộ đầu tiên")
-            goal_type = st.selectbox("Loại mục tiêu", ["Mua nhà","Mua xe","Du lịch","Sinh con","Học tập","Quỹ khẩn cấp","Khác"])
+            goal_type = st.selectbox("Loại mục tiêu", ["Học tập","Thiết bị cá nhân","Du lịch","Nhà ở","Phương tiện","Sức khỏe","Quỹ khẩn cấp","Khác"])
             target_amount = st.number_input("Số tiền mục tiêu (VNĐ)", min_value=0.0, step=1000000.0, format="%.0f")
         with c2:
             saved_amount = st.number_input("Số tiền hiện có (VNĐ)", min_value=0.0, step=500000.0, format="%.0f")
@@ -1077,7 +1093,7 @@ elif page == "🌈 Dream Goals":
                     "name":goal_name.strip(),"goal_type":goal_type,"target_amount":target_amount,
                     "saved_amount":saved_amount,"due_date":due_date.isoformat(),
                     "image_path":path,"note":goal_note
-                }, hid)
+                })
                 st.success("Đã tạo mục tiêu.")
                 st.rerun()
             except Exception as e:
@@ -1085,9 +1101,6 @@ elif page == "🌈 Dream Goals":
     st.divider()
     try:
         goals = db_select("goals", filters=[("eq",("user_id",uid))], order=("created_at",True))
-        if hid:
-            goals += db_select("goals", filters=[("eq",("household_id",hid))], order=("created_at",True))
-        goals = list({g["id"]:g for g in goals}.values())
         if goals:
             cols = st.columns(2)
             for i,g in enumerate(goals):
@@ -1116,83 +1129,10 @@ elif page == "🌈 Dream Goals":
         notify_error("Không tải được mục tiêu",e)
 
 # =========================================================
-# COUPLE FINANCE
-# =========================================================
-elif page == "❤️ Couple Finance":
-    heading("Tài chính gia đình và cặp đôi", "Tạo không gian chung để các thành viên cùng theo dõi những khoản chi của gia đình.")
-    st.markdown("#### Không gian gia đình")
-    with st.form("household_create"):
-        new_name = st.text_input("Tên không gian", placeholder="Gia đình An & Bình")
-        create_h = st.form_submit_button("Tạo không gian chung", type="primary")
-    if create_h and new_name.strip():
-        try:
-            code = secrets.token_urlsafe(9)
-            household_id = str(uuid.uuid4())
-            db_insert("households", {"id":household_id,"name":new_name.strip(),"owner_id":uid,"invite_code":code})
-            db_insert("household_members", {"household_id":household_id,"user_id":uid,"role":"owner"})
-            st.success(f"Đã tạo không gian. Mã mời: {code}")
-            st.session_state.active_household_id = household_id
-            st.rerun()
-        except Exception as e:
-            notify_error("Không tạo được không gian",e)
-    with st.form("household_join"):
-        invite_code = st.text_input("Nhập mã mời từ người còn lại")
-        join_h = st.form_submit_button("Tham gia không gian")
-    if join_h and invite_code.strip():
-        try:
-            join_household_by_code(invite_code.strip(), uid)
-            st.success("Đã tham gia không gian chung.")
-            st.rerun()
-        except Exception as e:
-            notify_error("Không thể tham gia. Kiểm tra mã mời",e)
-    if st.session_state.households:
-        st.markdown("#### Không gian bạn đang tham gia")
-        for h in st.session_state.households:
-            with st.container(border=True):
-                st.markdown(f"**🏡 {h['name']}**")
-                st.caption(f"Vai trò: {h.get('role','member')}")
-                if h.get("role") == "owner":
-                    st.code(h.get("invite_code",""), language="text")
-                if st.button("Chọn không gian này",key=f"choose_h_{h['id']}"):
-                    st.session_state.active_household_id = h["id"]
-                    st.rerun()
-    st.divider()
-    st.markdown("#### Chi phí chung")
-    if not hid:
-        st.info("Chọn một không gian gia đình ở thanh bên hoặc tạo/tham gia bằng mã mời.")
-    else:
-        with st.form("shared_expense_form", clear_on_submit=True):
-            title = st.text_input("Khoản chi chung", placeholder="Tiền thuê nhà")
-            amount = st.number_input("Số tiền (VNĐ)", min_value=0.0, step=100000.0)
-            payer = st.text_input("Người thanh toán", placeholder="Tên người đã trả")
-            category = st.selectbox("Danh mục",["Nhà ở","Ăn uống","Điện nước","Di chuyển","Con cái","Giải trí","Khác"])
-            day = st.date_input("Ngày",value=date.today())
-            add_shared = st.form_submit_button("Thêm khoản chi",type="primary")
-        if add_shared:
-            try:
-                insert_owned("shared_expenses",{"title":title,"amount":amount,"payer":payer,"category":category,"expense_date":day.isoformat()},hid)
-                st.success("Đã thêm chi phí chung.")
-                st.rerun()
-            except Exception as e:
-                notify_error("Không thêm được",e)
-        try:
-            expenses = db_select("shared_expenses",filters=[("eq",("household_id",hid))],order=("expense_date",True))
-            if expenses:
-                d = pd.DataFrame(expenses)
-                d["amount"] = pd.to_numeric(d["amount"],errors="coerce").fillna(0)
-                metrics([("Tổng chi phí chung",money(d.amount.sum()),""),("Số khoản chi",str(len(d)),"")])
-                st.dataframe(d[["expense_date","title","category","payer","amount"]],use_container_width=True,hide_index=True)
-                plot_pie(d,"category","amount","Cơ cấu chi phí gia đình")
-            else:
-                st.info("Chưa có chi phí chung.")
-        except Exception as e:
-            notify_error("Không tải được chi phí chung",e)
-
-# =========================================================
 # FREELANCER WORKSPACE
 # =========================================================
 elif page == "💼 Freelancer Workspace":
-    heading("Quản lý công việc Freelancer", "Lưu thông tin khách hàng, theo dõi dự án, giá trị hợp đồng và số tiền đã nhận.")
+    heading("Quản lý công việc và thu nhập Freelancer", "Tự ghi thông tin khách hàng, dự án, giá trị hợp đồng và khoản tiền bạn đã nhận. Dữ liệu chỉ hiển thị trong tài khoản của bạn.")
     tab1,tab2 = st.tabs(["Khách hàng","Dự án"])
     with tab1:
         with st.form("client_form",clear_on_submit=True):
@@ -1202,15 +1142,12 @@ elif page == "💼 Freelancer Workspace":
             add_client = st.form_submit_button("Lưu khách hàng",type="primary")
         if add_client:
             try:
-                insert_owned("freelancer_clients",{"name":name,"contact":contact,"note":note},hid)
+                insert_owned("freelancer_clients",{"name":name,"contact":contact,"note":note})
                 st.success("Đã lưu khách hàng.")
                 st.rerun()
             except Exception as e:
                 notify_error("Không lưu được khách hàng",e)
         clients = db_select("freelancer_clients",filters=[("eq",("user_id",uid))],order=("created_at",True))
-        if hid:
-            clients += db_select("freelancer_clients",filters=[("eq",("household_id",hid))])
-        clients = list({r["id"]:r for r in clients}.values())
         if clients:
             st.dataframe(pd.DataFrame(clients)[["name","contact","note"]],use_container_width=True,hide_index=True)
     with tab2:
@@ -1231,15 +1168,12 @@ elif page == "💼 Freelancer Workspace":
                     "name":project_name,"client_id":client_options[client_name],
                     "project_value":value,"paid_amount":paid,
                     "deadline":deadline.isoformat(),"status":status
-                },hid)
+                })
                 st.success("Đã lưu dự án.")
                 st.rerun()
             except Exception as e:
                 notify_error("Không lưu được dự án",e)
         projects = db_select("freelancer_projects",filters=[("eq",("user_id",uid))],order=("created_at",True))
-        if hid:
-            projects += db_select("freelancer_projects",filters=[("eq",("household_id",hid))])
-        projects = list({r["id"]:r for r in projects}.values())
         if projects:
             d = pd.DataFrame(projects)
             d["remaining"] = d.apply(lambda r:max(0,safe_float(r.get("project_value"))-safe_float(r.get("paid_amount"))),axis=1)
@@ -1250,7 +1184,7 @@ elif page == "💼 Freelancer Workspace":
 # FINANCIAL CALENDAR
 # =========================================================
 elif page == "📅 Financial Calendar":
-    heading("Lịch tài chính", "Ghi lại ngày cần thanh toán, ngày nhận tiền, ngày nộp thuế và các mốc quan trọng.")
+    heading("Lịch tài chính cá nhân", "Ghi lại ngày cần thanh toán, ngày nhận tiền, ngày nộp thuế và các mốc quan trọng.")
     with st.form("calendar_form",clear_on_submit=True):
         title = st.text_input("Tên sự kiện",placeholder="Thanh toán tiền thuê nhà")
         due = st.date_input("Ngày đến hạn",value=date.today()+timedelta(days=7))
@@ -1260,16 +1194,13 @@ elif page == "📅 Financial Calendar":
         add_event = st.form_submit_button("Thêm sự kiện",type="primary")
     if add_event:
         try:
-            insert_owned("calendar_events",{"title":title,"event_date":due.isoformat(),"category":category,"amount":amount,"note":note},hid)
+            insert_owned("calendar_events",{"title":title,"event_date":due.isoformat(),"category":category,"amount":amount,"note":note})
             st.success("Đã thêm sự kiện.")
             st.rerun()
         except Exception as e:
             notify_error("Không thêm được sự kiện",e)
     try:
         events = db_select("calendar_events",filters=[("eq",("user_id",uid))],order=("event_date",True))
-        if hid:
-            events += db_select("calendar_events",filters=[("eq",("household_id",hid))],order=("event_date",True))
-        events = list({r["id"]:r for r in events}.values())
         if events:
             today = date.today()
             for ev in events:
@@ -1287,7 +1218,7 @@ elif page == "📅 Financial Calendar":
 # SAVING CHALLENGE
 # =========================================================
 elif page == "🏆 Saving Challenge":
-    heading("Thử thách tiết kiệm", "Đặt một mục tiêu tiết kiệm trong khoảng thời gian cụ thể và cập nhật số tiền đã dành dụm.")
+    heading("Thử thách tiết kiệm cá nhân", "Đặt một mục tiêu tiết kiệm trong khoảng thời gian cụ thể và cập nhật số tiền đã dành dụm.")
     with st.form("challenge_form",clear_on_submit=True):
         title = st.text_input("Tên thử thách",placeholder="Tiết kiệm 5 triệu trong 30 ngày")
         target = st.number_input("Mục tiêu tiết kiệm (VNĐ)",min_value=0.0,step=100000.0)
@@ -1296,16 +1227,13 @@ elif page == "🏆 Saving Challenge":
         add = st.form_submit_button("Tạo thử thách",type="primary")
     if add:
         try:
-            insert_owned("saving_challenges",{"name":title,"target_amount":target,"saved_amount":0,"start_date":start.isoformat(),"end_date":end.isoformat(),"status":"Đang tham gia"},hid)
+            insert_owned("saving_challenges",{"name":title,"target_amount":target,"saved_amount":0,"start_date":start.isoformat(),"end_date":end.isoformat(),"status":"Đang tham gia"})
             st.success("Đã tạo thử thách.")
             st.rerun()
         except Exception as e:
             notify_error("Không tạo được thử thách",e)
     try:
         challenges = db_select("saving_challenges",filters=[("eq",("user_id",uid))],order=("created_at",True))
-        if hid:
-            challenges += db_select("saving_challenges",filters=[("eq",("household_id",hid))])
-        challenges = list({r["id"]:r for r in challenges}.values())
         for ch in challenges:
             with st.container(border=True):
                 target = safe_float(ch["target_amount"])
@@ -1338,10 +1266,6 @@ elif page == "🤖 AI Financial Assistant":
         if missing:
             st.warning("Hồ sơ tài chính chưa đầy đủ. Hãy vào **Hồ sơ tài chính cá nhân** để bổ sung thông tin; phân tích hiện tại có thể chưa chính xác.")
         rows = db_select("transactions", filters=[("eq",("user_id",uid))], order=("transaction_date",True), limit=1000)
-        # Include only transactions belonging to the active household, not other households.
-        if hid:
-            rows += db_select("transactions", filters=[("eq",("household_id",hid))], order=("transaction_date",True), limit=1000)
-        rows = list({r["id"]:r for r in rows}.values())
         d = pd.DataFrame(rows)
         if not d.empty:
             d["amount"] = pd.to_numeric(d["amount"],errors="coerce").fillna(0)
@@ -1406,7 +1330,7 @@ elif page == "🤖 AI Financial Assistant":
             else:
                 findings.append(("info","Theo dõi dư nợ",f"Dư nợ khai báo {money(debt_balance)}, khoản trả hàng tháng {money(debt_payment)}."))
         if dependents >= 2:
-            findings.append(("info","Nghĩa vụ gia đình",f"Bạn có {dependents} người phụ thuộc. Nên tính chi phí thiết yếu và bảo hiểm gia đình trước khi xác định ngân sách tự do."))
+            findings.append(("info","Nghĩa vụ tài chính cá nhân",f"Bạn có {dependents} người phụ thuộc tài chính. Hãy tính khoản hỗ trợ này vào chi phí thiết yếu trước khi xác định ngân sách còn lại."))
         priority=profile.get("financial_priority","")
         if priority:
             findings.append(("info","Ưu tiên tài chính đã chọn",f"Mục tiêu ưu tiên hiện tại: {priority}. Nên dành khoản tiết kiệm tự động ngay khi nhận thu nhập cho mục tiêu này."))
@@ -1448,8 +1372,7 @@ elif page == "🤖 AI Financial Assistant":
                         "dependents": int(dependents),
                         "financial_priority": priority,
                         "findings": [{"level": level, "title": title, "detail": msg} for level, title, msg in findings],
-                    },
-                    hid
+                    }
                 )
                 st.success("Đã lưu bản phân tích vào lịch sử tài khoản của bạn.")
             except Exception as e:
@@ -1514,7 +1437,7 @@ elif page == "⏱️ Rate Calculator":
                 "days_off":off,"hours_per_day":hours,"billable_ratio":billable,
                 "hourly_rate":hourly,"daily_rate":hourly*hours,
                 "project_hours":proj_hours,"suggested_quote":suggested_quote
-            },hid)
+            })
             st.success("Đã lưu kết quả.")
         except Exception as e: notify_error("Không lưu được",e)
 
@@ -1552,7 +1475,7 @@ elif page == "🧾 Thuế TNCN Freelancer":
             save_tool_record("pit_estimator",f"Ước tính thuế {date.today().year}",{
                 "gross_income":gross,"withheld_tax":withheld,"taxable_income":taxable,
                 "estimated_tax":tax_due,"additional_or_refund":diff
-            },hid)
+            })
             st.success("Đã lưu kết quả thuế.")
         except Exception as e: notify_error("Không lưu được",e)
 
@@ -1582,7 +1505,7 @@ elif page == "🫙 Chia dòng tiền":
             save_tool_record("income_split","Phân bổ dòng tiền",{
                 "received_amount":income,
                 "allocations":dict(zip(labels,[float(x) for x in amounts]))
-            },hid)
+            })
             st.success("Đã lưu phương án phân bổ.")
         except Exception as e: notify_error("Không lưu được",e)
 
@@ -1616,62 +1539,81 @@ elif page == "📄 Báo giá & Invoice":
                 "items":items.to_dict(orient="records"),"vat_percent":vat,
                 "subtotal":float(subtotal),"vat_amount":float(vat_amt),
                 "total":float(subtotal+vat_amt)
-            },hid)
+            })
             st.success("Đã lưu báo giá.")
         except Exception as e: notify_error("Không lưu được báo giá",e)
 
-elif page == "⚖️ Fair Split Calculator":
-    heading("Chia chi phí theo thu nhập", "Tính phần đóng góp của mỗi người dựa trên tỷ trọng thu nhập của từng người.")
-    st.info("Nguyên tắc: người có thu nhập chiếm tỷ lệ cao hơn sẽ đóng góp tỷ lệ chi phí chung cao hơn. Ví dụ thu nhập A chiếm 2/3 tổng thu nhập thì A chịu 2/3 khoản chi.")
-    a,b=st.columns(2)
-    with a:
-        name_a=st.text_input("Người A","Người A"); inc_a=st.number_input("Thu nhập A",min_value=0.0,value=20000000.0,step=500000.0)
-    with b:
-        name_b=st.text_input("Người B","Người B"); inc_b=st.number_input("Thu nhập B",min_value=0.0,value=10000000.0,step=500000.0)
-    costs=st.data_editor(pd.DataFrame([
-        {"Khoản chi":"Tiền nhà","Số tiền":8000000},
-        {"Khoản chi":"Điện nước","Số tiền":1500000},
-        {"Khoản chi":"Ăn uống","Số tiền":5000000},
-        {"Khoản chi":"Giải trí","Số tiền":2000000}
-    ]),num_rows="dynamic",use_container_width=True,key="fair_costs_tool")
-    total=pd.to_numeric(costs["Số tiền"],errors="coerce").fillna(0).sum()
-    denom=inc_a+inc_b; ra=inc_a/denom if denom else 0; rb=inc_b/denom if denom else 0
-    df=pd.DataFrame([{"Người":name_a,"Tỷ lệ":ra,"Cần đóng":total*ra},{"Người":name_b,"Tỷ lệ":rb,"Cần đóng":total*rb}])
-    metrics([(f"{name_a} đóng",money(total*ra),f"{ra:.1%}"),(f"{name_b} đóng",money(total*rb),f"{rb:.1%}"),("Tổng chi phí",money(total),"")])
-    st.dataframe(df,use_container_width=True,hide_index=True)
-    plot_pie(df,"Người","Cần đóng","Tỷ lệ đóng góp")
-    if st.button("Lưu phương án chia chi phí",key="save_fair_tool"):
-        try:
-            save_tool_record("fair_split","Chia chi phí công bằng",{
-                "person_a":name_a,"income_a":inc_a,"person_b":name_b,"income_b":inc_b,
-                "total_shared_expenses":float(total),"contribution_a":float(total*ra),
-                "contribution_b":float(total*rb)
-            },hid)
-            st.success("Đã lưu phương án.")
-        except Exception as e: notify_error("Không lưu được",e)
-
-elif page == "🎯 Wedding / Baby Budget":
-    heading("Dự trù ngân sách cưới hoặc sinh con", "Liệt kê các khoản dự kiến, cộng thêm phần dự phòng và xem tổng ngân sách cần chuẩn bị.")
-    st.info("Cách dùng: chọn kế hoạch, sửa các khoản chi theo dự kiến thực tế và đặt tỷ lệ dự phòng. Kết quả là ngân sách tham khảo cần chuẩn bị.")
-    plan=st.radio("Kế hoạch",["Đám cưới","Sinh con"],horizontal=True)
-    if plan=="Đám cưới":
-        defaults=[("Nhà hàng",50000000),("Bàn phát sinh",8000000),("Trang phục",12000000),("Ảnh và video",10000000),("Trang trí",12000000),("Thiệp và quà",5000000),("Lễ gia tiên",10000000),("Dự phòng",15000000)]
+elif page == "⚖️ Personal Budget Split":
+    heading("Phân bổ ngân sách cá nhân 50/30/20", "Tính cách chia thu nhập hàng tháng thành ba nhóm: nhu cầu thiết yếu, mong muốn cá nhân và tiết kiệm/trả nợ.")
+    st.info("Quy tắc tham khảo: 50% cho nhu cầu thiết yếu, 30% cho mong muốn cá nhân và 20% cho tiết kiệm hoặc trả nợ. Bạn có thể thay đổi tỷ lệ để phù hợp với tình hình thực tế.")
+    monthly_income = st.number_input("Thu nhập thực nhận mỗi tháng (VNĐ)", min_value=0.0, value=20000000.0, step=500000.0, format="%.0f")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        essential_pct = st.number_input("Nhu cầu thiết yếu (%)", min_value=0.0, max_value=100.0, value=50.0, step=1.0)
+    with c2:
+        personal_pct = st.number_input("Mong muốn cá nhân (%)", min_value=0.0, max_value=100.0, value=30.0, step=1.0)
+    with c3:
+        saving_pct = st.number_input("Tiết kiệm / trả nợ (%)", min_value=0.0, max_value=100.0, value=20.0, step=1.0)
+    total_pct = essential_pct + personal_pct + saving_pct
+    if abs(total_pct - 100) > 0.001:
+        st.warning(f"Tổng tỷ lệ hiện tại là {total_pct:.1f}%. Hãy điều chỉnh để tổng bằng 100%.")
     else:
-        defaults=[("Khám thai",8000000),("Xét nghiệm",5000000),("Dinh dưỡng",3000000),("Chi phí sinh",25000000),("Phòng sinh phát sinh",10000000),("Đồ sơ sinh",10000000),("Xe nôi và thiết bị",8000000),("Sữa và bỉm",5000000),("Chăm sóc sau sinh",5000000),("Dự phòng",15000000)]
-    df=st.data_editor(pd.DataFrame(defaults,columns=["Hạng mục","Ngân sách"]),num_rows="dynamic",use_container_width=True,key="family_budget_tool")
-    df["Ngân sách"]=pd.to_numeric(df["Ngân sách"],errors="coerce").fillna(0)
-    reserve=st.slider("Dự phòng bổ sung (%)",0,50,10)
-    subtotal=df["Ngân sách"].sum(); total=subtotal*(1+reserve/100)
-    metrics([("Ngân sách hạng mục",money(subtotal),""),("Dự phòng",money(total-subtotal),""),("Tổng dự kiến",money(total),"")])
-    plot_pie(df,"Hạng mục","Ngân sách",f"Ngân sách {plan}")
-    if st.button("Lưu kế hoạch ngân sách",key="save_budget_tool"):
+        budget = pd.DataFrame([
+            {"Nhóm ngân sách": "Nhu cầu thiết yếu", "Tỷ lệ": essential_pct, "Ngân sách đề xuất": monthly_income * essential_pct / 100},
+            {"Nhóm ngân sách": "Mong muốn cá nhân", "Tỷ lệ": personal_pct, "Ngân sách đề xuất": monthly_income * personal_pct / 100},
+            {"Nhóm ngân sách": "Tiết kiệm / trả nợ", "Tỷ lệ": saving_pct, "Ngân sách đề xuất": monthly_income * saving_pct / 100},
+        ])
+        metrics([
+            ("Thiết yếu", money(monthly_income * essential_pct / 100), f"{essential_pct:.0f}% thu nhập"),
+            ("Mong muốn", money(monthly_income * personal_pct / 100), f"{personal_pct:.0f}% thu nhập"),
+            ("Tiết kiệm / trả nợ", money(monthly_income * saving_pct / 100), f"{saving_pct:.0f}% thu nhập"),
+        ])
+        st.dataframe(budget, use_container_width=True, hide_index=True)
+        plot_pie(budget, "Nhóm ngân sách", "Ngân sách đề xuất", "Phân bổ thu nhập cá nhân")
+        st.caption("Đây là tỷ lệ tham khảo. Người dùng nên điều chỉnh dựa trên chi phí thực tế, nợ phải trả và mục tiêu cá nhân.")
+        if st.button("Lưu phương án ngân sách cá nhân", key="save_personal_budget"):
+            try:
+                save_tool_record("personal_budget_50_30_20", "Phân bổ ngân sách cá nhân", {
+                    "monthly_income": float(monthly_income),
+                    "essential_percent": float(essential_pct),
+                    "personal_percent": float(personal_pct),
+                    "saving_percent": float(saving_pct),
+                    "budget": budget.to_dict(orient="records"),
+                })
+                st.success("Đã lưu phương án vào lịch sử của tài khoản bạn.")
+            except Exception as e:
+                notify_error("Không lưu được phương án", e)
+
+elif page == "🎯 Personal Expense Plan":
+    heading("Dự trù chi phí mục tiêu cá nhân", "Lập danh sách các khoản tiền bạn dự kiến cần chi cho một kế hoạch cá nhân và tính tổng ngân sách cần chuẩn bị.")
+    plan_name = st.text_input("Tên kế hoạch", value="Kế hoạch cá nhân của tôi", placeholder="Ví dụ: Du lịch, học tập, mua laptop, chuyển nhà")
+    defaults = pd.DataFrame([
+        {"Khoản chi": "Chi phí chính", "Dự toán (VNĐ)": 10000000},
+        {"Khoản chi": "Di chuyển", "Dự toán (VNĐ)": 1000000},
+        {"Khoản chi": "Ăn uống / sinh hoạt", "Dự toán (VNĐ)": 1500000},
+        {"Khoản chi": "Chi phí phát sinh", "Dự toán (VNĐ)": 1000000},
+    ])
+    costs = st.data_editor(defaults, num_rows="dynamic", use_container_width=True, key="personal_expense_plan_editor")
+    costs["Dự toán (VNĐ)"] = pd.to_numeric(costs["Dự toán (VNĐ)"], errors="coerce").fillna(0).clip(lower=0)
+    reserve = st.slider("Tỷ lệ dự phòng (%)", 0, 50, 10)
+    subtotal = float(costs["Dự toán (VNĐ)"].sum())
+    contingency = subtotal * reserve / 100
+    total = subtotal + contingency
+    metrics([("Tổng các khoản", money(subtotal), "Tổng chi phí bạn đã nhập"), ("Khoản dự phòng", money(contingency), f"{reserve}% dự phòng"), ("Ngân sách cần chuẩn bị", money(total), "Tổng dự toán")])
+    if not costs.empty:
+        plot_pie(costs, "Khoản chi", "Dự toán (VNĐ)", f"Cơ cấu chi phí: {plan_name}")
+    if st.button("Lưu kế hoạch chi phí cá nhân", key="save_personal_expense_plan"):
         try:
-            save_tool_record("family_budget",f"Dự trù {plan}",{
-                "plan_type":plan,"items":df.to_dict(orient="records"),
-                "reserve_percent":reserve,"subtotal":float(subtotal),"total":float(total)
-            },hid)
-            st.success("Đã lưu kế hoạch ngân sách.")
-        except Exception as e: notify_error("Không lưu được",e)
+            save_tool_record("personal_expense_plan", f"Dự trù: {plan_name}", {
+                "plan_name": plan_name,
+                "items": costs.to_dict(orient="records"),
+                "reserve_percent": int(reserve),
+                "subtotal": subtotal,
+                "total": total,
+            })
+            st.success("Đã lưu kế hoạch vào tài khoản cá nhân của bạn.")
+        except Exception as e:
+            notify_error("Không lưu được kế hoạch", e)
 
 elif page == "🌱 Goal Savings Calculator":
     heading("Tính số tiền tiết kiệm mỗi tháng", "Tính khoản cần dành ra hàng tháng để đạt mục tiêu trong thời gian bạn lựa chọn.")
@@ -1695,7 +1637,7 @@ elif page == "🌱 Goal Savings Calculator":
             save_tool_record("goal_savings","Lộ trình tích lũy",{
                 "target":goal,"current":current,"months":months,
                 "annual_rate":rate,"monthly_contribution":float(monthly)
-            },hid)
+            })
             st.success("Đã lưu lộ trình.")
         except Exception as e: notify_error("Không lưu được",e)
 
@@ -1732,11 +1674,10 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
         st.markdown("#### 3. Mục tiêu và khẩu vị tài chính")
         c1,c2=st.columns(2)
         with c1:
-            financial_priority=st.selectbox("Mục tiêu ưu tiên",["Chưa chọn","Ổn định chi tiêu","Trả hết nợ","Tạo quỹ khẩn cấp","Mua nhà","Mua xe","Học tập / phát triển nghề nghiệp","Kết hôn / sinh con","Đầu tư dài hạn","Nghỉ hưu sớm"],index=["Chưa chọn","Ổn định chi tiêu","Trả hết nợ","Tạo quỹ khẩn cấp","Mua nhà","Mua xe","Học tập / phát triển nghề nghiệp","Kết hôn / sinh con","Đầu tư dài hạn","Nghỉ hưu sớm"].index(profile.get("financial_priority") or "Chưa chọn"))
+            financial_priority=st.selectbox("Mục tiêu ưu tiên",["Chưa chọn","Ổn định chi tiêu","Trả hết nợ","Tạo quỹ khẩn cấp","Mua nhà","Mua xe","Học tập / phát triển nghề nghiệp","Mục tiêu cá nhân khác","Đầu tư dài hạn","Nghỉ hưu sớm"],index=["Chưa chọn","Ổn định chi tiêu","Trả hết nợ","Tạo quỹ khẩn cấp","Mua nhà","Mua xe","Học tập / phát triển nghề nghiệp","Mục tiêu cá nhân khác","Đầu tư dài hạn","Nghỉ hưu sớm"].index(profile.get("financial_priority") or "Chưa chọn"))
             goal_horizon=st.selectbox("Thời hạn mục tiêu",["Chưa chọn","Dưới 1 năm","1–3 năm","3–5 năm","Trên 5 năm"],index=["Chưa chọn","Dưới 1 năm","1–3 năm","3–5 năm","Trên 5 năm"].index(profile.get("goal_horizon") or "Chưa chọn"))
         with c2:
             risk_profile=st.selectbox("Khẩu vị rủi ro",["Chưa chọn","Thận trọng","Cân bằng","Tăng trưởng"],index=["Chưa chọn","Thận trọng","Cân bằng","Tăng trưởng"].index(profile.get("risk_profile") or "Chưa chọn"))
-            household_status=st.selectbox("Tình trạng gia đình",["Chưa chọn","Độc thân","Đang có đôi","Đã kết hôn","Có con"],index=["Chưa chọn","Độc thân","Đang có đôi","Đã kết hôn","Có con"].index(profile.get("household_status") or "Chưa chọn"))
         st.markdown("#### 4. Ảnh cá nhân")
         avatar=st.file_uploader("Ảnh đại diện (PNG/JPG/WEBP)",type=["png","jpg","jpeg","webp"])
         profile_note=st.text_area("Thông tin bổ sung (không bắt buộc)",value=profile.get("profile_note",""),placeholder="Ví dụ: thu nhập thường tăng vào cuối năm, đang tiết kiệm để học thêm...")
@@ -1757,7 +1698,6 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
                 "financial_priority":None if financial_priority=="Chưa chọn" else financial_priority,
                 "goal_horizon":None if goal_horizon=="Chưa chọn" else goal_horizon,
                 "risk_profile":None if risk_profile=="Chưa chọn" else risk_profile,
-                "household_status":None if household_status=="Chưa chọn" else household_status,
                 "profile_note":profile_note
             }
             if profile:
@@ -1766,12 +1706,12 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
                     monthly_income=%s,fixed_expenses=%s,variable_budget=%s,
                     monthly_debt_payment=%s,debt_balance=%s,savings_balance=%s,
                     emergency_fund=%s,financial_priority=%s,goal_horizon=%s,
-                    risk_profile=%s,household_status=%s,profile_note=%s,updated_at=NOW()
+                    risk_profile=%s,profile_note=%s,updated_at=NOW()
                     WHERE user_id=%s""",
                     [display,avatar_path,payload["age_range"],payload["occupation"],payload["income_source"],
                      payload["income_stability"],dependents,monthly_income,fixed_expenses,variable_budget,
                      monthly_debt_payment,debt_balance,savings_balance,emergency_fund,payload["financial_priority"],
-                     payload["goal_horizon"],payload["risk_profile"],payload["household_status"],profile_note,uid])
+                     payload["goal_horizon"],payload["risk_profile"],profile_note,uid])
             else:
                 db_insert("profiles",payload)
             st.success("Đã lưu hồ sơ tài chính riêng cho tài khoản của bạn.")
@@ -1781,7 +1721,7 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
     if profile.get("avatar_path"):
         image_preview(profile["avatar_path"],150)
     st.caption(f"Email đăng nhập: {st.session_state.user_email}")
-    st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho tài khoản của bạn; không được chia sẻ tự động với thành viên không gian gia đình.")
+    st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho tài khoản cá nhân đang đăng nhập.")
 
 st.divider()
 st.caption("FINANCELIFE • Ứng dụng quản lý tài chính cá nhân • Streamlit + Turso Cloud")
