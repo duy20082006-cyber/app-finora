@@ -384,6 +384,37 @@ def insert_owned(table, fields):
     return db_insert(table, payload)
 
 
+def load_active_profile(user_id=None):
+    """Return the current profile's saved baseline inputs, or an empty mapping."""
+    target_uid = str(user_id or st.session_state.get("user_id") or "")
+    if not target_uid:
+        return {}
+    rows = db_select("profiles", filters=[("eq", ("user_id", target_uid))], limit=1)
+    return rows[0] if rows else {}
+
+
+def suggest_category_budgets(profile):
+    """Create editable category estimates from the user's own profile amounts."""
+    income = safe_float(profile.get("monthly_income"))
+    fixed_pool = safe_float(profile.get("fixed_expenses"))
+    flexible_pool = safe_float(profile.get("variable_budget"))
+    if income > 0:
+        if fixed_pool <= 0:
+            fixed_pool = income * 0.50
+        if flexible_pool <= 0:
+            flexible_pool = income * 0.30
+    essential_weights = {
+        "Ăn uống": 0.30, "Nhà ở": 0.35, "Di chuyển": 0.10,
+        "Sức khỏe": 0.05, "Giáo dục": 0.05, "Hóa đơn": 0.15,
+    }
+    flexible_weights = {
+        "Mua sắm": 0.35, "Giải trí": 0.30, "Du lịch": 0.20, "Khác": 0.15,
+    }
+    result = {cat: fixed_pool * weight for cat, weight in essential_weights.items()}
+    result.update({cat: flexible_pool * weight for cat, weight in flexible_weights.items()})
+    return result, fixed_pool, flexible_pool, max(0.0, income - fixed_pool - flexible_pool)
+
+
 def save_tool_record(tool_key, title, payload):
     return insert_owned("tool_records", {
         "tool_key": tool_key, "title": title, "payload": payload
@@ -426,7 +457,10 @@ def profile_code_lookup_key(code):
     if compact.startswith("FL"):
         compact = compact[2:]
     if len(compact) != 16 or any(ch not in PROFILE_CODE_ALPHABET for ch in compact):
-        raise ValueError("Mã hồ sơ chưa đúng định dạng. Mã gồm 16 ký tự sau tiền tố FL.")
+        raise ValueError(
+            "Mã hồ sơ không hợp lệ. Mã thật được FINANCELIFE tạo tự động và có dạng "
+            "FL-ABCD-EFGH-JKLM-NPQR. Chuỗi FL-XXXX-... chỉ là ví dụ, không phải mã sử dụng được."
+        )
     digest = hashlib.sha256(("FINANCELIFE-PROFILE-V1:" + compact).encode("utf-8")).hexdigest()
     # Reuse the existing users.email unique column without storing the real access code.
     return f"profile-{digest}@financelife.local"
@@ -471,6 +505,14 @@ def open_personal_profile(code):
         [lookup_key], "one"
     )
     return user
+
+
+def issue_new_profile_code(user_id):
+    """Rotate the active profile code. The previous code stops working immediately."""
+    code = generate_profile_code()
+    lookup_key = profile_code_lookup_key(code)
+    db_execute("UPDATE users SET email=%s WHERE id=%s", [lookup_key, str(user_id)])
+    return code
 
 
 def authenticate_legacy_user(email, password):
@@ -676,10 +718,29 @@ def initialize_database_schema():
             pass
 
 
+def ensure_budgets_table():
+    """Repair older databases where the budgets table was not created."""
+    db_execute("""CREATE TABLE IF NOT EXISTS budgets (
+        id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        budget_month TEXT NOT NULL,
+        category TEXT NOT NULL,
+        planned_amount REAL NOT NULL DEFAULT 0 CHECK (planned_amount >= 0),
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, budget_month, category)
+    )""")
+    db_execute("CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets(user_id, budget_month)")
+    # A lightweight read verifies that the table exists before the app renders any page.
+    db_execute("SELECT id, user_id, budget_month, category, planned_amount FROM budgets LIMIT 0", fetch="all")
+
+
 @st.cache_resource(show_spinner=False)
 def ensure_database_schema_once():
-    """Initialize schema once per Streamlit server process."""
-    return initialize_database_schema()
+    """Create and verify database tables once per running Streamlit server."""
+    initialize_database_schema()
+    ensure_budgets_table()
+    return True
 
 # =========================================================
 # PERSONAL PROFILE ACCESS (NO REGULAR EMAIL/PASSWORD LOGIN)
@@ -706,8 +767,10 @@ def profile_access_screen():
         - 🎯 Khai báo mục tiêu tiết kiệm, theo dõi tiến độ.
         - 📈 Xem báo cáo được tính từ chính dữ liệu bạn đã nhập.
         """)
-        st.info("Không cần đăng nhập email hoặc mật khẩu. Mỗi người có một mã hồ sơ riêng để mở lại dữ liệu của mình.")
-        st.caption("Lưu ý: Mã hồ sơ hoạt động như chìa khóa truy cập. Hãy giữ kín và lưu ở nơi an toàn.")
+        st.info("Không cần đăng nhập email hoặc mật khẩu. Mỗi người tạo hồ sơ một lần và được cấp mã truy cập riêng.")
+        st.markdown("**Bạn chưa có mã hồ sơ?** Chọn **Tạo hồ sơ mới**, nhập tên rồi nhấn **Tạo hồ sơ cá nhân**. FINANCELIFE sẽ tạo mã và hiển thị ngay sau đó để bạn sao chép/lưu lại.")
+        st.caption("Mã có dạng FL-ABCD-EFGH-JKLM-NPQR. Mã FL-XXXX-XXXX-XXXX-XXXX chỉ là ký hiệu minh họa, không thể dùng để mở hồ sơ.")
+        st.caption("Nếu đã mở hồ sơ nhưng lỡ mất mã, bạn có thể cấp lại mã mới trong thanh bên khi đang ở trong hồ sơ.")
     with right:
         mode = st.radio("Bạn muốn làm gì?", ["Tạo hồ sơ mới", "Mở hồ sơ đã có"], horizontal=True, key="profile_access_mode")
         if mode == "Tạo hồ sơ mới":
@@ -722,7 +785,7 @@ def profile_access_screen():
                     notify_error("Không tạo được hồ sơ", exc)
         else:
             with st.form("open_personal_profile_form"):
-                code = st.text_input("Mã hồ sơ cá nhân", placeholder="FL-XXXX-XXXX-XXXX-XXXX", help="Nhập mã đã được cấp khi bạn tạo hồ sơ.")
+                code = st.text_input("Mã hồ sơ cá nhân", placeholder="Dán mã FL được cấp khi tạo hồ sơ", help="Mã thật được hiển thị một lần sau khi bạn tạo hồ sơ. Không nhập chuỗi X làm ví dụ.")
                 submitted = st.form_submit_button("Mở hồ sơ", type="primary", use_container_width=True)
             if submitted:
                 try:
@@ -749,17 +812,24 @@ def profile_access_screen():
 
 
 try:
-    # Turso Cloud is durable across Streamlit restarts. Local SQLite is development-only.
+    # Run DDL on every app run so old databases are repaired (including missing budgets).
     ensure_database_schema_once()
     db_execute("SELECT 1 AS ok", fetch="one")
 except Exception as e:
-    st.error("Không thể kết nối hoặc khởi tạo cơ sở dữ liệu FINANCELIFE.")
+    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
     if USE_TURSO:
-        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database.")
+        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
     else:
-        st.caption(f"Chế độ SQLite thử nghiệm: {LOCAL_DB_PATH}")
-    st.caption(f"Chi tiết kỹ thuật: {type(e).__name__}: {e}")
+        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
+    st.code(f"{type(e).__name__}: {e}")
     st.stop()
+
+if not USE_TURSO:
+    st.warning(
+        "Bạn đang chạy ở chế độ SQLite cục bộ để thử giao diện. Trên Streamlit Community Cloud, "
+        "dữ liệu trong ổ đĩa cục bộ không được bảo đảm tồn tại sau khi ứng dụng khởi động lại. "
+        "Để lưu lâu dài, hãy cấu hình TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trong Settings → Secrets."
+    )
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
@@ -846,19 +916,39 @@ with st.sidebar:
     if USE_TURSO:
         st.caption("Lưu trữ: Turso Cloud • Dữ liệu trực tuyến")
     else:
-        st.caption("Lưu trữ: SQLite cục bộ • Chế độ chạy thử")
+        st.caption("Lưu trữ: SQLite cục bộ • Chỉ dùng thử, chưa bảo đảm lưu lâu dài trên Cloud")
     if st.button("⇄  Đổi hồ sơ", key="switch_profile", use_container_width=True):
         for key in ["authenticated", "user_id", "display_name", "current_page", "profile_code_reveal"]:
             st.session_state.pop(key, None)
         st.rerun()
+    with st.expander("Mã hồ sơ của tôi", expanded=False):
+        st.caption("Mã được cấp khi bạn tạo hồ sơ. Nếu bạn chưa lưu hoặc làm mất mã, có thể cấp lại mã mới.")
+        if st.button("Cấp lại mã hồ sơ", key="rotate_profile_code", use_container_width=True):
+            try:
+                st.session_state.profile_code_reveal = issue_new_profile_code(st.session_state.user_id)
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Không cấp lại được mã: {exc}")
 
 uid = st.session_state.user_id
+try:
+    active_profile = load_active_profile(uid)
+except Exception as exc:
+    active_profile = {}
+    st.warning(f"Chưa tải được thông tin hồ sơ: {type(exc).__name__}: {exc}")
+profile_income = safe_float(active_profile.get("monthly_income"))
+profile_fixed_expenses = safe_float(active_profile.get("fixed_expenses"))
+profile_variable_budget = safe_float(active_profile.get("variable_budget"))
+profile_savings = safe_float(active_profile.get("savings_balance"))
+profile_updated_key = str(active_profile.get("updated_at") or "not-updated").replace(" ", "_").replace(":", "-")
 
-# Display a newly generated code once so the owner can save it before continuing.
+# Display the generated code prominently. The code is created when a profile is created,
+# not by the user typing a code of their own.
 if st.session_state.get("profile_code_reveal"):
     with st.container(border=True):
-        st.warning("Lưu lại mã hồ sơ này. Vì FINANCELIFE không dùng email/mật khẩu, mã này là cách mở lại dữ liệu của bạn và sẽ không hiển thị lại sau khi bạn xác nhận.")
+        st.success("Hồ sơ đã được tạo/cấp lại mã thành công. Đây là mã bạn dùng để mở hồ sơ trong những lần tiếp theo:")
         st.code(st.session_state.profile_code_reveal, language=None)
+        st.warning("Hãy sao chép và lưu mã này ở nơi an toàn. Nếu mất mã, bạn có thể cấp mã mới ở thanh bên; mã cũ sẽ ngừng hoạt động.")
         if st.button("Tôi đã lưu mã hồ sơ", type="primary", key="confirm_profile_code_saved"):
             st.session_state.pop("profile_code_reveal", None)
             st.rerun()
@@ -866,15 +956,24 @@ if st.session_state.get("profile_code_reveal"):
 # Main page header
 st.markdown("## 💸 FINANCELIFE")
 st.caption(f"Xin chào {st.session_state.get('display_name') or 'bạn'} • Mỗi mục bạn nhập dữ liệu, hệ thống tự tổng hợp và tính kết quả riêng.")
+if active_profile:
+    st.info(
+        f"Đang dùng hồ sơ của {active_profile.get('display_name') or st.session_state.get('display_name')}. "
+        f"Thu nhập bình quân đã khai báo: {money(profile_income)}; chi phí cố định: {money(profile_fixed_expenses)}; "
+        f"ngân sách linh hoạt: {money(profile_variable_budget)}. Các công cụ phù hợp sẽ tự điền các số này làm dữ liệu mặc định. "
+        "Giao dịch thu – chi vẫn cần ghi riêng theo ngày phát sinh để báo cáo phản ánh thực tế và tránh tính trùng."
+    )
+else:
+    st.warning("Bạn chưa khai báo hồ sơ tài chính. Hãy mở mục Hồ sơ cá nhân và lưu thông tin nền trước khi dùng các phần phân tích.")
 st.divider()
 
 PAGE_GUIDES = {
-    "🏠 Dashboard": ("Các khoản thu, chi, ngân sách và mục tiêu đã lưu.", "Tổng thu, tổng chi, số tiền còn lại, tỷ lệ chi tiêu và tiến độ tiết kiệm."),
-    "👤 Hồ sơ tài chính cá nhân": ("Nghề nghiệp, nguồn thu, thu nhập trung bình, chi phí cố định, khoản nợ, tiền tiết kiệm và mục tiêu ưu tiên.", "Tổng hợp bức tranh tài chính ban đầu để phục vụ phân tích cá nhân."),
+    "🏠 Dashboard": ("Hệ thống tự lấy giao dịch, ngân sách và mục tiêu đã lưu; không cần nhập lại ở trang này.", "Hiển thị riêng số liệu thực tế từ giao dịch và số liệu ước tính từ hồ sơ để tránh nhầm lẫn."),
+    "👤 Hồ sơ tài chính cá nhân": ("Khai báo một lần các mức bình quân: thu nhập, chi phí cố định, ngân sách linh hoạt, nợ và tiền tiết kiệm.", "Tự điền dữ liệu nền cho các công cụ; không tự tạo giao dịch thu/chi để tránh tính trùng."),
     "💰 Ghi nhận thu nhập": ("Tên khoản thu, số tiền, nguồn thu và ngày nhận.", "Tổng thu theo tháng, theo nguồn thu và dòng tiền cá nhân."),
     "🧾 Ghi nhận chi tiêu": ("Tên khoản chi, số tiền, danh mục và ngày chi.", "Tổng chi theo tháng, theo danh mục và mức sử dụng ngân sách."),
     "📚 Lịch sử thu – chi": ("Khoảng thời gian, loại giao dịch hoặc danh mục muốn xem.", "Danh sách giao dịch và tổng thu – chi theo bộ lọc."),
-    "📊 Ngân sách cá nhân": ("Hạn mức chi tiêu cho từng danh mục và tháng.", "Số đã chi, số còn lại và danh mục còn trong/vượt ngân sách."),
+    "📊 Ngân sách cá nhân": ("Không cần nhập lại thu nhập. Hệ thống lấy dữ liệu hồ sơ để gợi ý hạn mức cho các danh mục.", "So sánh chi tiêu thực tế với ngân sách bạn xác nhận hoặc chỉnh sửa."),
     "🌈 Dream Goals": ("Tên mục tiêu, số tiền cần đạt, số tiền đã có và ngày dự kiến.", "Tỷ lệ hoàn thành, số tiền còn thiếu và mức tiết kiệm cần đạt."),
     "📅 Financial Calendar": ("Ngày đến hạn, loại sự kiện, số tiền và ghi chú.", "Danh sách việc tài chính sắp tới để bạn chủ động chuẩn bị."),
     "🏆 Saving Challenge": ("Tên thử thách, số tiền mục tiêu và thời gian thực hiện.", "Tiến độ thực hiện thử thách tiết kiệm."),
@@ -963,7 +1062,7 @@ if page == "📘 Giới thiệu & Hướng dẫn":
 # =========================================================
 if page == "🏠 Dashboard":
     current_month = date.today().strftime("%Y-%m")
-    heading("Tổng quan tài chính tháng này", "Các chỉ số dưới đây chỉ được tính từ dữ liệu bạn đã nhập trong hồ sơ hiện tại.")
+    heading("Tổng quan tài chính tháng này", "FINANCELIFE tách rõ số liệu dự kiến trong hồ sơ và giao dịch thực tế bạn đã ghi nhận.")
     try:
         tx = db_select("transactions", order=("transaction_date", True), limit=2000)
         goals = db_select("goals", order=("created_at", True))
@@ -980,13 +1079,29 @@ if page == "🏠 Dashboard":
         balance = income - expenses
         savings_target = sum(safe_float(g.get("target_amount")) for g in goals)
         savings_saved = sum(safe_float(g.get("saved_amount")) for g in goals)
+        st.markdown("#### A. Kết quả từ giao dịch thực tế")
         metrics([
-            ("Thu nhập tháng này", money(income), "Tổng các khoản thu được ghi nhận trong tháng hiện tại."),
-            ("Chi tiêu tháng này", money(expenses), "Tổng các khoản chi được ghi nhận trong tháng hiện tại."),
-            ("Còn lại trong tháng", money(balance), "Thu nhập tháng này trừ chi tiêu tháng này."),
-            ("Mục tiêu tiết kiệm cá nhân", f"{len(goals)} mục tiêu", "Số mục tiêu cá nhân bạn đã tạo."),
+            ("Thu nhập đã ghi nhận", money(income), "Tổng các giao dịch thu nhập bạn đã lưu trong tháng."),
+            ("Chi tiêu đã ghi nhận", money(expenses), "Tổng các giao dịch chi tiêu bạn đã lưu trong tháng."),
+            ("Dòng tiền thực tế còn lại", money(balance), "Thu nhập ghi nhận trừ chi tiêu ghi nhận."),
+            ("Mục tiêu tiết kiệm", f"{len(goals)} mục tiêu", "Số mục tiêu bạn đã tạo."),
         ])
-        st.caption(f"Kỳ báo cáo: {date.today():%m/%Y}. Số liệu sẽ thay đổi khi bạn thêm hoặc xóa giao dịch.")
+        st.caption(f"Kỳ báo cáo: {date.today():%m/%Y}. Dữ liệu thực tế chỉ tăng khi bạn lưu từng khoản thu hoặc chi.")
+
+        st.markdown("#### B. Thông tin nền từ hồ sơ cá nhân")
+        if active_profile:
+            metrics([
+                ("Thu nhập bình quân/tháng", money(profile_income), "Bạn khai báo trong Hồ sơ cá nhân; dùng làm số mặc định cho công cụ."),
+                ("Chi phí cố định/tháng", money(profile_fixed_expenses), "Mức dự kiến trong hồ sơ, chưa phải giao dịch đã ghi nhận."),
+                ("Ngân sách linh hoạt/tháng", money(profile_variable_budget), "Mức dự kiến trong hồ sơ."),
+                ("Tiết kiệm hiện có", money(profile_savings), "Số dư tiết kiệm bạn khai báo trong hồ sơ."),
+            ])
+        else:
+            st.warning("Chưa có hồ sơ nền. Chọn Hồ sơ cá nhân để khai báo một lần.")
+
+        if profile_income > 0 and income == 0 and expenses == 0:
+            st.info("Bạn đã khai báo thu nhập trong hồ sơ, nhưng chưa ghi nhận giao dịch thực tế trong tháng. FINANCELIFE không tự cộng số dự kiến vào giao dịch để tránh tính trùng.")
+
         left, right = st.columns([1.15, .85])
         with left:
             if not month_df.empty:
@@ -994,25 +1109,31 @@ if page == "🏠 Dashboard":
                 by_kind["kind"] = by_kind["kind"].map({"income": "Thu nhập", "expense": "Chi tiêu"}).fillna(by_kind["kind"])
                 plot_pie(by_kind, "kind", "amount", "Tỷ trọng thu nhập và chi tiêu tháng này")
             else:
-                st.info("Bạn chưa ghi nhận giao dịch trong tháng này. Hãy bắt đầu bằng mục Ghi nhận thu nhập hoặc Ghi nhận chi tiêu.")
+                st.info("Chưa có giao dịch thực tế trong tháng. Vào Thu nhập của tôi hoặc Chi tiêu của tôi để ghi nhận khoản đã phát sinh.")
         with right:
-            st.markdown("#### Kết quả nhanh")
+            st.markdown("#### Nhận xét nhanh")
             if income > 0:
                 expense_ratio = expenses / income
-                st.metric("Tỷ lệ chi tiêu / thu nhập", f"{expense_ratio:.1%}")
+                st.metric("Tỷ lệ chi tiêu / thu nhập thực tế", f"{expense_ratio:.1%}")
                 if balance < 0:
-                    st.error("Chi tiêu đang cao hơn thu nhập được ghi nhận trong tháng.")
+                    st.error("Chi tiêu đã ghi nhận cao hơn thu nhập đã ghi nhận trong tháng.")
                 elif expense_ratio >= .8:
-                    st.warning("Bạn đang sử dụng phần lớn thu nhập. Hãy xem lại các khoản chi linh hoạt.")
+                    st.warning("Bạn đang sử dụng phần lớn thu nhập đã ghi nhận. Hãy xem lại các khoản chi linh hoạt.")
                 else:
-                    st.success("Dòng tiền tháng này đang dương. Hãy duy trì ghi chép đều đặn.")
+                    st.success("Dòng tiền đã ghi nhận đang dương.")
+            elif profile_income > 0:
+                st.metric("Tỷ lệ chi tiêu so với thu nhập hồ sơ", f"{expenses / profile_income:.1%}")
+                st.caption("Chỉ số tạm tính: dùng thu nhập bình quân trong hồ sơ và chi tiêu thực tế đã ghi nhận.")
             else:
-                st.info("Hãy ghi nhận thu nhập để hệ thống tính tỷ lệ chi tiêu.")
+                st.info("Khai báo thu nhập trong Hồ sơ cá nhân hoặc ghi nhận thu nhập để hệ thống tính tỷ lệ.")
             if savings_target > 0:
-                st.metric("Tiến độ các mục tiêu", f"{min(savings_saved / savings_target, 1):.1%}")
-                st.progress(min(savings_saved / savings_target, 1))
+                progress = min(savings_saved / savings_target, 1)
+                st.metric("Tiến độ mục tiêu tiết kiệm", f"{progress:.1%}")
+                st.progress(progress)
             else:
                 st.caption("Bạn chưa tạo mục tiêu tiết kiệm.")
+
+        st.markdown("#### C. Ngân sách tháng này")
         if budgets:
             planned = sum(safe_float(b.get("planned_amount")) for b in budgets)
             budget_categories = {str(b.get("category", "")) for b in budgets}
@@ -1022,13 +1143,17 @@ if page == "🏠 Dashboard":
                     (month_df["kind"] == "expense") & month_df["category"].astype(str).isin(budget_categories),
                     "amount"
                 ].sum())
-            st.markdown("#### Ngân sách cá nhân tháng này")
-            st.metric("Tổng ngân sách đã lập", money(planned))
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Ngân sách đã lập", money(planned))
+            c2.metric("Đã chi trong danh mục", money(budgeted_actual))
+            c3.metric("Còn lại", money(planned - budgeted_actual))
             if planned > 0:
-                st.caption(f"Đã chi {money(budgeted_actual)} trong các danh mục đã lập ngân sách.")
-                st.progress(min(budgeted_actual / planned, 1))
+                st.progress(min(budgeted_actual / planned, 1.0))
+        else:
+            st.info("Bạn chưa lưu ngân sách cho tháng này. Vào Ngân sách cá nhân; FINANCELIFE sẽ gợi ý mức ban đầu từ hồ sơ của bạn.")
+
         if not month_df.empty:
-            st.markdown("#### Giao dịch gần đây trong tháng")
+            st.markdown("#### Giao dịch gần đây")
             show = month_df.sort_values("transaction_date", ascending=False).head(8)
             cols = [c for c in ["transaction_date", "title", "kind", "category", "amount"] if c in show.columns]
             st.dataframe(show[cols], use_container_width=True, hide_index=True)
@@ -1053,17 +1178,29 @@ elif page in {"💰 Ghi nhận thu nhập", "🧾 Ghi nhận chi tiêu"}:
     section_title = "Ghi nhận thu nhập cá nhân" if is_income else "Ghi nhận chi tiêu cá nhân"
     heading(section_title, "Mỗi khoản bạn nhập sẽ được lưu trong hồ sơ riêng và dùng để cập nhật báo cáo tài chính của bạn.")
     categories = (
-        ["Lương", "Freelance", "Kinh doanh", "Thưởng", "Đầu tư", "Trợ cấp", "Nguồn thu khác"]
+        ["Lương", "Freelance", "Kinh doanh", "Hoa hồng", "Thưởng", "Đầu tư", "Trợ cấp", "Nguồn thu khác"]
         if is_income else
         ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Khác"]
     )
+    if is_income and profile_income > 0:
+        st.info(f"Bạn đã khai báo thu nhập bình quân {money(profile_income)} mỗi tháng trong Hồ sơ cá nhân. Số tiền này được điền sẵn bên dưới; hãy kiểm tra và lưu khi khoản thu thực sự phát sinh.")
+    elif not is_income and profile_fixed_expenses > 0:
+        st.info(f"Trong Hồ sơ cá nhân, bạn khai báo chi phí cố định khoảng {money(profile_fixed_expenses)}/tháng. Đây là số ước tính tổng, không phải giao dịch chi tiết; nhập từng khoản thực tế ở đây để tránh tính trùng.")
+    source_category_map = {
+        "Lương cố định": "Lương", "Freelance / dự án": "Freelance",
+        "Kinh doanh": "Kinh doanh", "Hoa hồng": "Hoa hồng",
+    }
+    default_category = source_category_map.get(active_profile.get("income_source"), categories[0]) if is_income else categories[0]
+    default_title = ("Thu nhập tháng theo hồ sơ" if is_income and profile_income > 0 else "")
+    default_amount = profile_income if is_income and profile_income > 0 else 0.0
+    form_revision = profile_updated_key
     with st.form("transaction_form_" + kind, clear_on_submit=True):
         c1, c2 = st.columns(2)
         with c1:
-            title = st.text_input("Tên khoản thu" if is_income else "Tên khoản chi", placeholder="Ví dụ: Lương tháng 11" if is_income else "Ví dụ: Tiền ăn trưa")
-            amount = st.number_input("Số tiền (VNĐ)", min_value=0.0, step=50000.0, format="%.0f")
+            title = st.text_input("Tên khoản thu" if is_income else "Tên khoản chi", value=default_title, placeholder="Ví dụ: Lương tháng 11" if is_income else "Ví dụ: Tiền ăn trưa", key=f"tx_title_{kind}_{form_revision}")
+            amount = st.number_input("Số tiền (VNĐ)", min_value=0.0, value=float(default_amount), step=50000.0, format="%.0f", key=f"tx_amount_{kind}_{form_revision}")
         with c2:
-            category = st.selectbox("Nguồn thu" if is_income else "Nhóm chi tiêu", categories)
+            category = st.selectbox("Nguồn thu" if is_income else "Nhóm chi tiêu", categories, index=categories.index(default_category) if default_category in categories else 0, key=f"tx_category_{kind}_{form_revision}")
             tx_date = st.date_input("Ngày phát sinh", value=date.today())
         note = st.text_area("Ghi chú (không bắt buộc)", height=70)
         receipt = st.file_uploader("Ảnh chứng từ (không bắt buộc, PNG/JPG/WEBP)", type=["png", "jpg", "jpeg", "webp"], key="transaction_receipt_" + kind)
@@ -1138,46 +1275,69 @@ elif page == "📚 Lịch sử thu – chi":
 # PERSONAL MONTHLY BUDGET
 # =========================================================
 elif page == "📊 Ngân sách cá nhân":
-    heading("Ngân sách cá nhân theo danh mục", "Tự đặt giới hạn chi tiêu cho từng nhóm. FINANCELIFE sẽ so sánh kế hoạch với các khoản chi bạn đã ghi nhận.")
-    month_date = st.date_input("Chọn tháng cần lập ngân sách", value=date.today().replace(day=1), key="personal_budget_month")
+    heading("Ngân sách cá nhân theo tháng", "FINANCELIFE lấy thu nhập, chi phí cố định và ngân sách linh hoạt từ Hồ sơ cá nhân để gợi ý hạn mức ban đầu. Bạn chỉ cần kiểm tra và điều chỉnh.")
+    month_date = st.date_input("Tháng áp dụng", value=date.today().replace(day=1), key="personal_budget_month")
     budget_month = month_date.strftime("%Y-%m")
     categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Khác"]
     try:
         old_rows = db_select("budgets", filters=[("eq", ("budget_month", budget_month))], order=("category", False), limit=300)
         old_map = {r.get("category"): safe_float(r.get("planned_amount")) for r in old_rows}
+        suggested_map, suggested_fixed, suggested_flexible, suggested_savings = suggest_category_budgets(active_profile)
+        if old_rows:
+            default_map = old_map
+            st.success("Đang hiển thị ngân sách bạn đã lưu cho tháng này. Bạn có thể sửa trực tiếp.")
+        elif profile_income > 0 or profile_fixed_expenses > 0 or profile_variable_budget > 0:
+            default_map = suggested_map
+            st.info(
+                f"Đã lấy dữ liệu từ Hồ sơ cá nhân: thu nhập {money(profile_income)}, "
+                f"chi phí cố định {money(profile_fixed_expenses)}, ngân sách linh hoạt {money(profile_variable_budget)}. "
+                "Các tỷ lệ chia nhỏ theo danh mục chỉ là gợi ý ban đầu; bạn có thể sửa theo thực tế."
+            )
+        else:
+            default_map = {cat: 0.0 for cat in categories}
+            st.warning("Bạn chưa khai báo thu nhập/chi phí trong Hồ sơ cá nhân. Hãy hoàn thiện hồ sơ để FINANCELIFE tự gợi ý ngân sách.")
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Thu nhập hồ sơ", money(profile_income))
+        c2.metric("Quỹ chi thiết yếu gợi ý", money(suggested_fixed))
+        c3.metric("Quỹ chi linh hoạt gợi ý", money(suggested_flexible))
+        c4.metric("Phần còn lại cho tiết kiệm/trả nợ", money(suggested_savings))
+        st.caption("Mặc định: chi phí cố định và ngân sách linh hoạt lấy từ hồ sơ. Nếu bạn chưa nhập hai mục này, hệ thống tạm gợi ý lần lượt 50% và 30% thu nhập; phần còn lại là mức tham khảo cho tiết kiệm/trả nợ.")
+        if profile_income > 0 and suggested_fixed + suggested_flexible > profile_income:
+            st.warning("Tổng chi phí cố định và ngân sách linh hoạt trong hồ sơ đang cao hơn thu nhập bình quân. Hãy điều chỉnh hai mức này hoặc giảm ngân sách từng danh mục trước khi lưu.")
+
         default_budget = pd.DataFrame([
-            {"Danh mục": cat, "Ngân sách dự kiến (VNĐ)": old_map.get(cat, 0)}
+            {"Danh mục": cat, "Ngân sách dự kiến (VNĐ)": round(safe_float(default_map.get(cat)), 0)}
             for cat in categories
         ])
-        st.markdown("#### 1. Nhập ngân sách dự kiến")
-        st.caption("Điền số tiền tối đa bạn muốn chi trong tháng cho từng danh mục. Có thể để 0 nếu không dùng danh mục đó.")
-        editor = st.data_editor(default_budget, num_rows="dynamic", use_container_width=True, key=f"budget_editor_{budget_month}", column_config={
-            "Danh mục": st.column_config.TextColumn("Danh mục", required=True),
+        st.markdown("#### 1. Kiểm tra ngân sách gợi ý")
+        st.caption("Bạn không cần nhập lại thu nhập. Chỉ điều chỉnh mức chi theo từng danh mục nếu gợi ý chưa phù hợp.")
+        editor_key = f"budget_editor_{budget_month}_{profile_updated_key}_{'saved' if old_rows else 'suggested'}"
+        editor = st.data_editor(default_budget, num_rows="fixed", use_container_width=True, key=editor_key, column_config={
+            "Danh mục": st.column_config.TextColumn("Danh mục", disabled=True),
             "Ngân sách dự kiến (VNĐ)": st.column_config.NumberColumn("Ngân sách dự kiến (VNĐ)", min_value=0, step=100000, format="%d"),
         })
-        editor["Danh mục"] = editor["Danh mục"].fillna("").astype(str).str.strip()
         editor["Ngân sách dự kiến (VNĐ)"] = pd.to_numeric(editor["Ngân sách dự kiến (VNĐ)"], errors="coerce").fillna(0).clip(lower=0)
-        if st.button("Lưu ngân sách tháng", type="primary", use_container_width=True):
-            cleaned = editor[editor["Danh mục"] != ""]
-            if cleaned["Danh mục"].duplicated().any():
-                st.error("Tên danh mục bị trùng. Hãy giữ mỗi danh mục một dòng.")
-            else:
-                try:
-                    db_execute("DELETE FROM budgets WHERE user_id=%s AND budget_month=%s", [uid, budget_month])
-                    for _, row in cleaned.iterrows():
-                        if safe_float(row["Ngân sách dự kiến (VNĐ)"]) > 0:
-                            insert_owned("budgets", {
-                                "budget_month": budget_month,
-                                "category": row["Danh mục"],
-                                "planned_amount": float(row["Ngân sách dự kiến (VNĐ)"]),
-                                "note": "Ngân sách do người dùng tự thiết lập",
-                            })
-                    st.success("Đã lưu ngân sách riêng cho hồ sơ của bạn.")
-                    st.rerun()
-                except Exception as e:
-                    notify_error("Không lưu được ngân sách", e)
+        total_budget_input = float(editor["Ngân sách dự kiến (VNĐ)"].sum())
+        st.metric("Tổng hạn mức chi tiêu dự kiến", money(total_budget_input))
+        if st.button("Lưu ngân sách cho tháng này", type="primary", use_container_width=True):
+            try:
+                db_execute("DELETE FROM budgets WHERE user_id=%s AND budget_month=%s", [uid, budget_month])
+                for _, row in editor.iterrows():
+                    amount_value = safe_float(row["Ngân sách dự kiến (VNĐ)"])
+                    if amount_value > 0:
+                        insert_owned("budgets", {
+                            "budget_month": budget_month,
+                            "category": str(row["Danh mục"]),
+                            "planned_amount": amount_value,
+                            "note": "Tự gợi ý từ hồ sơ và được người dùng xác nhận/chỉnh sửa" if not old_rows else "Ngân sách cá nhân đã cập nhật",
+                        })
+                st.success("Đã lưu ngân sách. Trang chủ sẽ tự cập nhật khi bạn quay lại.")
+                st.rerun()
+            except Exception as e:
+                notify_error("Không lưu được ngân sách", e)
 
-        st.markdown("#### 2. So sánh ngân sách với chi tiêu thực tế")
+        st.markdown("#### 2. So sánh với chi tiêu thực tế")
         saved_budgets = db_select("budgets", filters=[("eq", ("budget_month", budget_month))], order=("category", False), limit=300)
         all_tx = db_select("transactions", filters=[("eq", ("kind", "expense"))], order=("transaction_date", True), limit=2000)
         actual_by_category = {}
@@ -1195,7 +1355,7 @@ elif page == "📊 Ngân sách cá nhân":
                     "Ngân sách (VNĐ)": planned,
                     "Đã chi (VNĐ)": actual,
                     "Còn lại (VNĐ)": planned - actual,
-                    "Mức sử dụng (%)": (actual / planned * 100) if planned else 0,
+                    "Mức sử dụng (%)": round((actual / planned * 100), 1) if planned else 0,
                     "Đánh giá": "Vượt ngân sách" if actual > planned else ("Đã sử dụng hết" if planned > 0 and actual == planned else "Trong ngân sách"),
                 })
             comp_df = pd.DataFrame(comparison)
@@ -1203,8 +1363,8 @@ elif page == "📊 Ngân sách cá nhân":
             total_actual = float(comp_df["Đã chi (VNĐ)"].sum())
             metrics([
                 ("Tổng ngân sách", money(total_planned), f"Tháng {budget_month}"),
-                ("Đã chi trong các danh mục", money(total_actual), "Tổng chi thực tế trong các danh mục có ngân sách."),
-                ("Ngân sách còn lại", money(total_planned - total_actual), "Có thể âm nếu đã vượt ngân sách."),
+                ("Đã chi thực tế", money(total_actual), "Chỉ tính giao dịch chi đã nhập trong tháng và danh mục tương ứng."),
+                ("Còn lại", money(total_planned - total_actual), "Âm nếu chi vượt hạn mức."),
             ])
             st.dataframe(comp_df, use_container_width=True, hide_index=True)
             chart = comp_df.melt(id_vars=["Danh mục"], value_vars=["Ngân sách (VNĐ)", "Đã chi (VNĐ)"], var_name="Loại", value_name="Số tiền")
@@ -1213,11 +1373,11 @@ elif page == "📊 Ngân sách cá nhân":
             st.plotly_chart(fig, use_container_width=True)
             overspent = comp_df[comp_df["Đánh giá"] == "Vượt ngân sách"]
             if not overspent.empty:
-                st.warning("Một số danh mục đã vượt ngân sách. Bạn nên xem lại các khoản chi tương ứng.")
+                st.warning("Một số danh mục đã vượt ngân sách. Hãy xem các khoản chi thực tế trong danh mục đó.")
             else:
-                st.success("Các danh mục có ngân sách hiện vẫn trong giới hạn bạn đặt ra.")
+                st.success("Các danh mục hiện vẫn trong hạn mức bạn đã đặt.")
         else:
-            st.info("Bạn chưa lưu ngân sách cho tháng này. Điền số tiền ở bảng phía trên rồi chọn Lưu ngân sách tháng.")
+            st.info("Bạn đang xem mức gợi ý. Nhấn ‘Lưu ngân sách cho tháng này’ để FINANCELIFE bắt đầu so sánh với các khoản chi thực tế.")
     except Exception as e:
         notify_error("Không xử lý được ngân sách cá nhân", e)
 
@@ -1570,8 +1730,8 @@ elif page == "⏱️ Rate Calculator":
     st.info("Cách hiểu: hệ thống ước tính doanh thu cần có để đạt thu nhập mong muốn sau chi phí và thuế, sau đó chia cho số giờ có thể tính phí.")
     c1,c2 = st.columns(2)
     with c1:
-        target = st.number_input("Thu nhập mong muốn/tháng (VNĐ)",min_value=0.0,value=25000000.0,step=500000.0)
-        fixed = st.number_input("Chi phí cố định/tháng (VNĐ)",min_value=0.0,value=3000000.0,step=100000.0)
+        target = st.number_input("Thu nhập mong muốn/tháng (VNĐ)", min_value=0.0, value=profile_income if profile_income > 0 else 25000000.0, step=500000.0, key=f"rate_target_{uid}_{profile_updated_key}")
+        fixed = st.number_input("Chi phí cố định/tháng (VNĐ)", min_value=0.0, value=profile_fixed_expenses, step=100000.0, key=f"rate_fixed_{uid}_{profile_updated_key}")
         tax = st.slider("Tỷ lệ thuế dự kiến (%)",0,40,10)/100
     with c2:
         off = st.number_input("Ngày nghỉ/năm (gồm cuối tuần)",0,300,104)
@@ -1637,7 +1797,9 @@ elif page == "🧾 Thuế TNCN Freelancer":
 elif page == "🫙 Chia dòng tiền":
     heading("Phân bổ khoản thu nhập", "Chia số tiền vừa nhận thành các quỹ như sinh hoạt, thuế, tiết kiệm và tái đầu tư.")
     st.info("Cách dùng: nhập số tiền vừa nhận, chọn chia theo tỷ lệ phần trăm hoặc số tiền cụ thể. Tổng phần đã phân bổ không nên vượt quá khoản tiền nhận được.")
-    income=st.number_input("Khoản tiền vừa nhận (VNĐ)",min_value=0.0,value=35000000.0,step=500000.0)
+    income=st.number_input("Khoản tiền vừa nhận (VNĐ)", min_value=0.0, value=profile_income if profile_income > 0 else 0.0, step=500000.0, key=f"income_split_amount_{uid}_{profile_updated_key}")
+    if profile_income > 0:
+        st.caption(f"Đã tự điền mức thu nhập bình quân trong hồ sơ: {money(profile_income)}. Hãy sửa thành khoản tiền thực tế vừa nhận nếu khác.")
     labels=["Quỹ thuế","Quỹ tháng thấp","Sinh hoạt","Tái đầu tư","Tiết kiệm"]
     mode=st.radio("Phân bổ theo",["Tỷ lệ (%)","Số tiền"],horizontal=True)
     if mode=="Tỷ lệ (%)":
@@ -1701,7 +1863,15 @@ elif page == "📄 Báo giá & Invoice":
 elif page == "⚖️ Personal Budget Split":
     heading("Phân bổ ngân sách cá nhân 50/30/20", "Tính cách chia thu nhập hàng tháng thành ba nhóm: nhu cầu thiết yếu, mong muốn cá nhân và tiết kiệm/trả nợ.")
     st.info("Quy tắc tham khảo: 50% cho nhu cầu thiết yếu, 30% cho mong muốn cá nhân và 20% cho tiết kiệm hoặc trả nợ. Bạn có thể thay đổi tỷ lệ để phù hợp với tình hình thực tế.")
-    monthly_income = st.number_input("Thu nhập thực nhận mỗi tháng (VNĐ)", min_value=0.0, value=20000000.0, step=500000.0, format="%.0f")
+    monthly_income = st.number_input(
+        "Thu nhập thực nhận mỗi tháng (VNĐ)", min_value=0.0,
+        value=profile_income if profile_income > 0 else 0.0,
+        step=500000.0, format="%.0f", key=f"split_503020_income_{uid}_{profile_updated_key}"
+    )
+    if profile_income > 0:
+        st.caption(f"Tự lấy thu nhập bình quân từ Hồ sơ cá nhân: {money(profile_income)}. Bạn có thể thay đổi nếu thu nhập tháng này khác mức bình quân.")
+    else:
+        st.warning("Bạn chưa khai báo thu nhập trong Hồ sơ cá nhân; nhập số tiền bên dưới hoặc cập nhật hồ sơ để tự điền ở lần sau.")
     c1, c2, c3 = st.columns(3)
     with c1:
         essential_pct = st.number_input("Nhu cầu thiết yếu (%)", min_value=0.0, max_value=100.0, value=50.0, step=1.0)
@@ -1776,7 +1946,7 @@ elif page == "🌱 Goal Savings Calculator":
     a,b=st.columns(2)
     with a:
         goal=st.number_input("Số tiền mục tiêu",min_value=0.0,value=500000000.0,step=5000000.0)
-        current=st.number_input("Số tiền hiện có",min_value=0.0,value=50000000.0,step=1000000.0)
+        current=st.number_input("Số tiền hiện có", min_value=0.0, value=profile_savings, step=1000000.0, key=f"goal_calc_current_{uid}_{profile_updated_key}")
     with b:
         months=st.number_input("Thời gian (tháng)",1,600,36)
         rate=st.number_input("Lãi suất giả định (%/năm)",0.0,30.0,4.0,.5)/100
@@ -1800,9 +1970,16 @@ elif page == "🌱 Goal Savings Calculator":
 # PROFILE
 # =========================================================
 elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài chính cá nhân":
-    heading("Hồ sơ tài chính cá nhân", "Cập nhật thu nhập, chi phí, khoản nợ và mục tiêu để phần phân tích có dữ liệu phù hợp hơn.")
+    heading("Hồ sơ tài chính cá nhân", "Khai báo thông tin nền một lần. Các công cụ như ngân sách, 50/30/20 và tính giá dịch vụ sẽ tự lấy số liệu ở đây làm mặc định.")
+    st.info("Hồ sơ lưu các mức bình quân/ước tính (ví dụ thu nhập trung bình và chi phí cố định). Bạn không cần nhập lại các mức này ở từng công cụ. Riêng giao dịch thu – chi là khoản thực tế theo ngày, nên cần ghi nhận riêng để báo cáo không bị tính trùng.")
     profile_rows=db_select("profiles",filters=[("eq",("user_id",uid))],limit=1)
     profile=profile_rows[0] if profile_rows else {}
+    if profile:
+        metrics([
+            ("Thu nhập bình quân", money(profile.get("monthly_income")), "Được dùng làm mặc định cho công cụ tính toán."),
+            ("Chi phí cố định", money(profile.get("fixed_expenses")), "Dùng làm dữ liệu nền cho ngân sách."),
+            ("Tiết kiệm hiện có", money(profile.get("savings_balance")), "Được dùng làm số dư ban đầu cho công cụ tiết kiệm."),
+        ])
     with st.form("profile_form"):
         st.markdown("#### 1. Thông tin cơ bản")
         c1,c2=st.columns(2)
@@ -1881,4 +2058,4 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
     st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho hồ sơ cá nhân hiện tại.")
 
 st.divider()
-st.caption("FINANCELIFE • Ứng dụng quản lý tài chính cá nhân • Streamlit + Turso Cloud")
+st.caption("FINANCELIFE • Quản lý tài chính cá nhân • Streamlit + Turso Cloud (khi đã cấu hình Secrets)")
