@@ -11,6 +11,7 @@ import uuid
 import sqlite3
 import json
 import secrets
+import hashlib
 from datetime import date, datetime, timedelta
 from io import BytesIO
 
@@ -33,8 +34,29 @@ st.markdown("""
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
 html, body, [class*="css"] {font-family:'Be Vietnam Pro',sans-serif;}
 .stApp {background:#F3F6FA;}
-[data-testid="stSidebar"] {background:#10223D;}
+[data-testid="stSidebar"] {background:#0B1728;}
 [data-testid="stSidebar"] * {color:#F4F8FC;}
+[data-testid="stSidebar"] [data-testid="stButton"] > button {
+  width:100%; min-height:42px; border-radius:12px; text-align:left;
+  justify-content:flex-start; padding:8px 13px; margin:2px 0;
+  background:#17263B; border:1px solid #344760; color:#F4F8FC;
+  font-weight:600; transition:all .15s ease;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] > button:hover {
+  background:#243A56; border-color:#D7B56D; color:#FFFFFF;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] > button[kind="primary"],
+[data-testid="stSidebar"] [data-testid="stButton"] > button[data-testid="baseButton-primary"] {
+  background:linear-gradient(110deg,#F0DDA7,#D5B16A); color:#10223D;
+  border-color:#F4E6BE; font-weight:800;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] > button[kind="primary"] p,
+[data-testid="stSidebar"] [data-testid="stButton"] > button[data-testid="baseButton-primary"] p {color:#10223D;}
+.nav-kicker {font-size:10px;letter-spacing:2px;color:#AFC2D8;font-weight:800;margin:15px 0 7px;}
+.page-guide {background:#FFFFFF;border:1px solid #E2EAF2;border-left:4px solid #D5B16A;border-radius:13px;padding:13px 16px;margin:8px 0 18px;}
+.page-guide strong {color:#173B59;}
+.page-guide .guide-label {font-size:11px;font-weight:800;letter-spacing:.6px;color:#718096;text-transform:uppercase;margin-bottom:3px;}
+.profile-code {background:#FFF8E5;border:1px solid #E8D39D;border-radius:14px;padding:14px 16px;}
 [data-testid="stMetric"] {
  background:white;border:1px solid #E5ECF3;padding:16px 18px;border-radius:16px;
  box-shadow:0 4px 14px rgba(16,34,61,.04);
@@ -389,27 +411,101 @@ def plot_line(df, x, y, title):
                       font=dict(family="Be Vietnam Pro"), margin=dict(l=8,r=8,t=50,b=8))
     st.plotly_chart(fig, use_container_width=True)
 
-def create_user(email, password, display_name):
-    normalized = email.strip().lower()
-    if not normalized or "@" not in normalized:
-        raise ValueError("Email không hợp lệ.")
-    if len(password) < 10:
-        raise ValueError("Mật khẩu cần tối thiểu 10 ký tự.")
-    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-    return db_insert("users", {
-        "email": normalized, "password_hash": password_hash,
-        "display_name": display_name.strip()
-    })
+PROFILE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 32 chars; 16 chars = 80 bits
 
-def authenticate_user(email, password):
-    normalized = email.strip().lower()
+
+def generate_profile_code():
+    """Create a one-time personal-profile access code (80 bits of randomness)."""
+    raw = "".join(secrets.choice(PROFILE_CODE_ALPHABET) for _ in range(16))
+    return "FL-" + "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def profile_code_lookup_key(code):
+    """Validate a profile code and convert it to a one-way database lookup key."""
+    compact = re.sub(r"[^A-Z0-9]", "", str(code or "").upper())
+    if compact.startswith("FL"):
+        compact = compact[2:]
+    if len(compact) != 16 or any(ch not in PROFILE_CODE_ALPHABET for ch in compact):
+        raise ValueError("Mã hồ sơ chưa đúng định dạng. Mã gồm 16 ký tự sau tiền tố FL.")
+    digest = hashlib.sha256(("FINANCELIFE-PROFILE-V1:" + compact).encode("utf-8")).hexdigest()
+    # Reuse the existing users.email unique column without storing the real access code.
+    return f"profile-{digest}@financelife.local"
+
+
+def _activate_profile(user, code=None):
+    st.session_state.user_id = str(user["id"])
+    st.session_state.display_name = (user.get("display_name") or "Người dùng FINANCELIFE").strip()
+    st.session_state.authenticated = True
+    st.session_state.current_page = "🏠 Dashboard"
+    if code:
+        st.session_state.profile_code_reveal = code
+    else:
+        # Never carry a newly issued code into a different existing profile.
+        st.session_state.pop("profile_code_reveal", None)
+    st.rerun()
+
+
+def create_personal_profile(display_name):
+    display_name = str(display_name or "").strip()
+    if len(display_name) < 2:
+        raise ValueError("Vui lòng nhập tên hồ sơ từ 2 ký tự trở lên.")
+    code = generate_profile_code()
+    lookup_key = profile_code_lookup_key(code)
+    # password_hash remains populated only for compatibility with databases created
+    # by earlier email/password versions. The new flow never authenticates with it.
+    internal_hash = "PROFILE_ONLY$" + secrets.token_urlsafe(48)
+    rows = db_insert("users", {
+        "email": lookup_key,
+        "password_hash": internal_hash,
+        "display_name": display_name,
+    })
+    if not rows:
+        raise RuntimeError("Không tạo được hồ sơ. Vui lòng thử lại.")
+    return rows[0], code
+
+
+def open_personal_profile(code):
+    lookup_key = profile_code_lookup_key(code)
+    user = db_execute(
+        "SELECT id,display_name FROM users WHERE email=%s",
+        [lookup_key], "one"
+    )
+    return user
+
+
+def authenticate_legacy_user(email, password):
+    """Only used once to move an old email/password account to a profile code."""
+    normalized = str(email or "").strip().lower()
     user = db_execute(
         "SELECT id,email,password_hash,display_name FROM users WHERE email=%s",
         [normalized], "one"
     )
-    if not user or not bcrypt.checkpw(password.encode("utf-8"), user["password_hash"].encode("utf-8")):
+    if (not user or not user.get("password_hash")
+            or str(user["password_hash"]).startswith("PROFILE_ONLY$")):
         return None
-    return user
+    try:
+        valid = bcrypt.checkpw(str(password).encode("utf-8"), user["password_hash"].encode("utf-8"))
+    except Exception:
+        valid = False
+    return user if valid else None
+
+
+def migrate_legacy_account_to_profile(email, password):
+    user = authenticate_legacy_user(email, password)
+    if not user:
+        raise ValueError("Email hoặc mật khẩu cũ không chính xác.")
+    code = generate_profile_code()
+    lookup_key = profile_code_lookup_key(code)
+    internal_hash = "PROFILE_ONLY$" + secrets.token_urlsafe(48)
+    db_execute(
+        "UPDATE users SET email=%s,password_hash=%s WHERE id=%s",
+        [lookup_key, internal_hash, user["id"]]
+    )
+    updated = db_execute(
+        "SELECT id,display_name FROM users WHERE id=%s",
+        [user["id"]], "one"
+    )
+    return updated, code
 
 # =========================================================
 # AUTOMATIC SQLITE DATABASE INITIALIZATION
@@ -586,62 +682,71 @@ def ensure_database_schema_once():
     return initialize_database_schema()
 
 # =========================================================
-# EMAIL AUTHENTICATION (PASSWORD HASHED WITH BCRYPT)
+# PERSONAL PROFILE ACCESS (NO REGULAR EMAIL/PASSWORD LOGIN)
 # =========================================================
-def auth_screen():
+def profile_access_screen():
     st.markdown("""
     <div class="hero">
       <h1>FINANCELIFE 3.0</h1>
       <p>ỨNG DỤNG QUẢN LÝ TÀI CHÍNH CÁ NHÂN</p>
-      <p>Ghi chép thu – chi, lập ngân sách, theo dõi mục tiêu và phân tích tình hình tài chính riêng của bạn.</p>
+      <p>Tự ghi nhận thông tin ở từng mục – hệ thống tự tính toán và tạo báo cáo riêng cho bạn.</p>
     </div>
     """, unsafe_allow_html=True)
+    if not USE_TURSO:
+        st.warning(
+            "Ứng dụng đang dùng SQLite cục bộ để chạy thử. Khi triển khai trên Streamlit Community Cloud, "
+            "hãy cấu hình TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trong Settings → Secrets để lưu dữ liệu trực tuyến."
+        )
     left, right = st.columns([1.05, .95], gap="large")
     with left:
-        st.markdown("### Quản lý tiền bạc theo cách đơn giản")
+        st.markdown("### Quản lý tài chính theo từng hồ sơ")
         st.markdown("""
-        - 💰 Ghi lại các khoản thu nhập và chi tiêu
-        - 🎯 Đặt mục tiêu và theo dõi số tiền tiết kiệm
-        - 💼 Theo dõi khách hàng, dự án và khoản cần thu
+        - 💰 Tự nhập thu nhập và chi tiêu của bạn.
+        - 📊 Đặt ngân sách và xem danh mục nào đang vượt mức.
+        - 🎯 Khai báo mục tiêu tiết kiệm, theo dõi tiến độ.
+        - 📈 Xem báo cáo được tính từ chính dữ liệu bạn đã nhập.
         """)
-        st.info("Mỗi email là một tài khoản riêng. Bạn tự ghi dữ liệu và chỉ xem được báo cáo tài chính của chính mình.")
+        st.info("Không cần đăng nhập email hoặc mật khẩu. Mỗi người có một mã hồ sơ riêng để mở lại dữ liệu của mình.")
+        st.caption("Lưu ý: Mã hồ sơ hoạt động như chìa khóa truy cập. Hãy giữ kín và lưu ở nơi an toàn.")
     with right:
-        if not USE_TURSO:
-            st.warning(
-                "Ứng dụng đang ở chế độ SQLite cục bộ để chạy thử. "
-                "Khi đưa lên Streamlit Community Cloud, hãy cấu hình TURSO_DATABASE_URL "
-                "và TURSO_AUTH_TOKEN trong Settings → Secrets để dữ liệu được lưu bền vững."
-            )
-        mode = st.radio("Tài khoản", ["Đăng nhập", "Tạo tài khoản"], horizontal=True)
-        email = st.text_input("Email", key="auth_email")
-        password = st.text_input("Mật khẩu", type="password", key="auth_password")
-        if mode == "Tạo tài khoản":
-            display_name = st.text_input("Tên hiển thị", key="auth_display_name")
-            if st.button("Tạo tài khoản", type="primary", use_container_width=True):
+        mode = st.radio("Bạn muốn làm gì?", ["Tạo hồ sơ mới", "Mở hồ sơ đã có"], horizontal=True, key="profile_access_mode")
+        if mode == "Tạo hồ sơ mới":
+            with st.form("create_personal_profile_form"):
+                name = st.text_input("Tên hồ sơ", placeholder="Ví dụ: Nguyễn Minh Anh")
+                submitted = st.form_submit_button("Tạo hồ sơ cá nhân", type="primary", use_container_width=True)
+            if submitted:
                 try:
-                    create_user(email, password, display_name)
-                    st.success("Tạo tài khoản thành công. Bạn có thể đăng nhập.")
-                except Exception as e:
-                    message = str(e).lower()
-                    if "unique" in message or "already exists" in message or "constraint" in message:
-                        st.error("Email này đã được đăng ký.")
-                    else:
-                        st.error(f"Không thể đăng ký: {e}")
+                    user, code = create_personal_profile(name)
+                    _activate_profile(user, code)
+                except Exception as exc:
+                    notify_error("Không tạo được hồ sơ", exc)
         else:
-            if st.button("Đăng nhập", type="primary", use_container_width=True):
+            with st.form("open_personal_profile_form"):
+                code = st.text_input("Mã hồ sơ cá nhân", placeholder="FL-XXXX-XXXX-XXXX-XXXX", help="Nhập mã đã được cấp khi bạn tạo hồ sơ.")
+                submitted = st.form_submit_button("Mở hồ sơ", type="primary", use_container_width=True)
+            if submitted:
                 try:
-                    user = authenticate_user(email, password)
-                    if not user:
-                        st.error("Email hoặc mật khẩu không chính xác.")
+                    user = open_personal_profile(code)
+                    if user:
+                        _activate_profile(user)
                     else:
-                        st.session_state.user_id = str(user["id"])
-                        st.session_state.user_email = user["email"]
-                        st.session_state.display_name = user.get("display_name") or ""
-                        st.session_state.authenticated = True
-                        st.rerun()
-                except Exception as e:
-                    st.error(f"Đăng nhập thất bại: {e}")
-        st.caption("Mật khẩu tối thiểu 10 ký tự. Mỗi email có hồ sơ và dữ liệu tài chính riêng.")
+                        st.error("Không tìm thấy hồ sơ. Hãy kiểm tra lại mã bạn đã nhập.")
+                except Exception as exc:
+                    st.error(str(exc))
+
+        with st.expander("Tôi đã dùng FINANCELIFE phiên bản email/mật khẩu trước đây"):
+            st.caption("Chỉ cần thực hiện một lần để chuyển dữ liệu cũ sang mã hồ sơ. Các giao dịch và mục tiêu hiện có sẽ được giữ nguyên.")
+            with st.form("legacy_account_migration_form"):
+                old_email = st.text_input("Email tài khoản cũ", key="legacy_email")
+                old_password = st.text_input("Mật khẩu cũ", type="password", key="legacy_password")
+                migrate = st.form_submit_button("Chuyển tài khoản cũ sang mã hồ sơ", use_container_width=True)
+            if migrate:
+                try:
+                    user, code = migrate_legacy_account_to_profile(old_email, old_password)
+                    _activate_profile(user, code)
+                except Exception as exc:
+                    st.error(str(exc))
+
 
 try:
     # Turso Cloud is durable across Streamlit restarts. Local SQLite is development-only.
@@ -660,88 +765,138 @@ if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
 if not st.session_state.authenticated:
-    auth_screen()
+    profile_access_screen()
     st.stop()
 
-# Ensure the account still exists on each Streamlit rerun.
+# Confirm that the profile still exists before loading private data.
 try:
     current_user = db_execute(
-        "SELECT id,email,display_name FROM users WHERE id=%s",
+        "SELECT id,display_name FROM users WHERE id=%s",
         [st.session_state.user_id], "one"
     )
     if not current_user:
         st.session_state.authenticated = False
         st.rerun()
-except Exception:
+    st.session_state.display_name = current_user.get("display_name") or st.session_state.get("display_name") or "Người dùng FINANCELIFE"
+except Exception as exc:
     st.session_state.authenticated = False
-    st.warning("Không xác thực được phiên hiện tại. Vui lòng đăng nhập lại.")
-    if st.button("Quay lại đăng nhập"):
+    st.warning("Không mở được hồ sơ hiện tại. Vui lòng nhập lại mã hồ sơ.")
+    st.caption(f"Chi tiết kỹ thuật: {type(exc).__name__}: {exc}")
+    if st.button("Quay lại màn hình hồ sơ"):
         st.rerun()
     st.stop()
 
 # =========================================================
-# PERSONAL ACCOUNT NAVIGATION
+# PERSONAL NAVIGATION – vertical button menu like the reference image
 # =========================================================
+NAV_GROUPS = [
+    ("TỔNG QUAN", [
+        ("⌂  Trang chủ", "🏠 Dashboard"),
+    ]),
+    ("HỒ SƠ & GHI CHÉP", [
+        ("◉  Hồ sơ cá nhân", "👤 Hồ sơ tài chính cá nhân"),
+        ("＋  Thu nhập của tôi", "💰 Ghi nhận thu nhập"),
+        ("－  Chi tiêu của tôi", "🧾 Ghi nhận chi tiêu"),
+        ("▤  Lịch sử thu – chi", "📚 Lịch sử thu – chi"),
+    ]),
+    ("KẾ HOẠCH CÁ NHÂN", [
+        ("▦  Ngân sách cá nhân", "📊 Ngân sách cá nhân"),
+        ("◎  Mục tiêu tiết kiệm", "🌈 Dream Goals"),
+        ("▣  Lịch tài chính", "📅 Financial Calendar"),
+        ("♧  Thử thách tiết kiệm", "🏆 Saving Challenge"),
+    ]),
+    ("CÔNG VIỆC CÁ NHÂN", [
+        ("▣  Công việc Freelancer", "💼 Freelancer Workspace"),
+    ]),
+    ("PHÂN TÍCH & CÔNG CỤ", [
+        ("⌁  Phân tích tài chính", "🤖 AI Financial Assistant"),
+        ("∑  Tổng hợp 7 công cụ", "— 7 CÔNG CỤ TÀI CHÍNH —"),
+        ("◷  Tính giá dịch vụ", "⏱️ Rate Calculator"),
+        ("▤  Ước tính thuế cá nhân", "🧾 Thuế TNCN Freelancer"),
+        ("⇄  Phân bổ thu nhập", "🫙 Chia dòng tiền"),
+        ("▧  Lập báo giá", "📄 Báo giá & Invoice"),
+        ("％  Quy tắc 50/30/20", "⚖️ Personal Budget Split"),
+        ("▱  Dự trù chi phí", "🎯 Personal Expense Plan"),
+        ("↗  Tính tiền tiết kiệm", "🌱 Goal Savings Calculator"),
+    ]),
+    ("HƯỚNG DẪN", [
+        ("✧  Cách sử dụng FINANCELIFE", "📘 Giới thiệu & Hướng dẫn"),
+    ]),
+]
+
 with st.sidebar:
-    st.markdown("## 💸 FINANCELIFE")
-    st.caption("QUẢN LÝ TÀI CHÍNH CÁ NHÂN")
-    st.write(f"👤 {st.session_state.get('display_name') or st.session_state.user_email}")
-    if USE_TURSO:
-        st.caption("Lưu trữ: Turso Cloud • Đồng bộ trực tuyến")
-    else:
-        st.caption("Lưu trữ: SQLite cục bộ • Chỉ dùng thử nghiệm")
-    st.markdown("### MENU CHỨC NĂNG")
-    navigation = {
-        "Tổng quan": {
-            "🏠 Kết quả tài chính tháng này": "🏠 Dashboard",
-        },
-        "Ghi chép của tôi": {
-            "💰 Ghi nhận thu nhập": "💰 Ghi nhận thu nhập",
-            "🧾 Ghi nhận chi tiêu": "🧾 Ghi nhận chi tiêu",
-            "📚 Lịch sử thu – chi": "📚 Lịch sử thu – chi",
-        },
-        "Kế hoạch cá nhân": {
-            "📊 Ngân sách theo danh mục": "📊 Ngân sách cá nhân",
-            "🎯 Mục tiêu tiết kiệm": "🌈 Dream Goals",
-            "📅 Lịch tài chính của tôi": "📅 Financial Calendar",
-            "🏆 Thử thách tiết kiệm": "🏆 Saving Challenge",
-        },
-        "Công việc cá nhân": {
-            "💼 Công việc Freelancer": "💼 Freelancer Workspace",
-        },
-        "Phân tích & công cụ": {
-            "📈 Phân tích tài chính của tôi": "🤖 AI Financial Assistant",
-            "🧮 Giới thiệu 7 công cụ": "— 7 CÔNG CỤ TÀI CHÍNH —",
-            "⏱️ Tính giá dịch vụ": "⏱️ Rate Calculator",
-            "🧾 Ước tính thuế thu nhập": "🧾 Thuế TNCN Freelancer",
-            "🫙 Phân bổ khoản thu nhập": "🫙 Chia dòng tiền",
-            "📄 Lập báo giá cá nhân": "📄 Báo giá & Invoice",
-            "⚖️ Phân bổ ngân sách 50/30/20": "⚖️ Personal Budget Split",
-            "🧳 Dự trù chi phí cá nhân": "🎯 Personal Expense Plan",
-            "🌱 Tính tiền tiết kiệm mỗi tháng": "🌱 Goal Savings Calculator",
-        },
-        "Tài khoản & hướng dẫn": {
-            "👤 Hồ sơ tài chính của tôi": "👤 Hồ sơ tài chính cá nhân",
-            "📘 Giới thiệu và hướng dẫn": "📘 Giới thiệu & Hướng dẫn",
-            "⚙️ Tài khoản của tôi": "⚙️ Hồ sơ & Tài khoản",
-        },
-    }
-    group_names = list(navigation.keys())
-    current_group = st.selectbox("Nhóm chức năng", group_names, key="nav_group")
-    selected_label = st.selectbox("Chọn chức năng", list(navigation[current_group].keys()), key="nav_page")
-    page = navigation[current_group][selected_label]
-    st.caption("Mỗi tài khoản tự nhập dữ liệu và chỉ xem kết quả tài chính của chính mình.")
+    st.markdown("## 💸 FINANCELIFE 3.0")
+    st.markdown('<div class="nav-kicker">QUẢN LÝ TÀI CHÍNH CÁ NHÂN</div>', unsafe_allow_html=True)
+    st.caption(f"Hồ sơ: {st.session_state.get('display_name') or 'Cá nhân'}")
+    st.markdown('<div class="nav-kicker">KHÁM PHÁ & ĐIỀU HƯỚNG</div>', unsafe_allow_html=True)
+    selected_page = st.session_state.get("current_page", "🏠 Dashboard")
+    page = selected_page
+    for group_title, items in NAV_GROUPS:
+        st.markdown(f'<div class="nav-kicker">{group_title}</div>', unsafe_allow_html=True)
+        for label, target in items:
+            if st.button(
+                label,
+                key="nav_" + re.sub(r"[^a-zA-Z0-9]+", "_", target),
+                type="primary" if page == target else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.current_page = target
+                st.rerun()
     st.divider()
-    if st.button("Đăng xuất", use_container_width=True):
-        for k in ["authenticated", "user_id", "user_email", "display_name"]:
-            st.session_state.pop(k, None)
+    if USE_TURSO:
+        st.caption("Lưu trữ: Turso Cloud • Dữ liệu trực tuyến")
+    else:
+        st.caption("Lưu trữ: SQLite cục bộ • Chế độ chạy thử")
+    if st.button("⇄  Đổi hồ sơ", key="switch_profile", use_container_width=True):
+        for key in ["authenticated", "user_id", "display_name", "current_page", "profile_code_reveal"]:
+            st.session_state.pop(key, None)
         st.rerun()
 
+uid = st.session_state.user_id
+
+# Display a newly generated code once so the owner can save it before continuing.
+if st.session_state.get("profile_code_reveal"):
+    with st.container(border=True):
+        st.warning("Lưu lại mã hồ sơ này. Vì FINANCELIFE không dùng email/mật khẩu, mã này là cách mở lại dữ liệu của bạn và sẽ không hiển thị lại sau khi bạn xác nhận.")
+        st.code(st.session_state.profile_code_reveal, language=None)
+        if st.button("Tôi đã lưu mã hồ sơ", type="primary", key="confirm_profile_code_saved"):
+            st.session_state.pop("profile_code_reveal", None)
+            st.rerun()
+
+# Main page header
 st.markdown("## 💸 FINANCELIFE")
-st.caption("Mỗi người tự ghi nhận dữ liệu • Hệ thống tổng hợp và phân tích riêng cho từng tài khoản")
+st.caption(f"Xin chào {st.session_state.get('display_name') or 'bạn'} • Mỗi mục bạn nhập dữ liệu, hệ thống tự tổng hợp và tính kết quả riêng.")
 st.divider()
 
-uid = st.session_state.user_id
+PAGE_GUIDES = {
+    "🏠 Dashboard": ("Các khoản thu, chi, ngân sách và mục tiêu đã lưu.", "Tổng thu, tổng chi, số tiền còn lại, tỷ lệ chi tiêu và tiến độ tiết kiệm."),
+    "👤 Hồ sơ tài chính cá nhân": ("Nghề nghiệp, nguồn thu, thu nhập trung bình, chi phí cố định, khoản nợ, tiền tiết kiệm và mục tiêu ưu tiên.", "Tổng hợp bức tranh tài chính ban đầu để phục vụ phân tích cá nhân."),
+    "💰 Ghi nhận thu nhập": ("Tên khoản thu, số tiền, nguồn thu và ngày nhận.", "Tổng thu theo tháng, theo nguồn thu và dòng tiền cá nhân."),
+    "🧾 Ghi nhận chi tiêu": ("Tên khoản chi, số tiền, danh mục và ngày chi.", "Tổng chi theo tháng, theo danh mục và mức sử dụng ngân sách."),
+    "📚 Lịch sử thu – chi": ("Khoảng thời gian, loại giao dịch hoặc danh mục muốn xem.", "Danh sách giao dịch và tổng thu – chi theo bộ lọc."),
+    "📊 Ngân sách cá nhân": ("Hạn mức chi tiêu cho từng danh mục và tháng.", "Số đã chi, số còn lại và danh mục còn trong/vượt ngân sách."),
+    "🌈 Dream Goals": ("Tên mục tiêu, số tiền cần đạt, số tiền đã có và ngày dự kiến.", "Tỷ lệ hoàn thành, số tiền còn thiếu và mức tiết kiệm cần đạt."),
+    "📅 Financial Calendar": ("Ngày đến hạn, loại sự kiện, số tiền và ghi chú.", "Danh sách việc tài chính sắp tới để bạn chủ động chuẩn bị."),
+    "🏆 Saving Challenge": ("Tên thử thách, số tiền mục tiêu và thời gian thực hiện.", "Tiến độ thực hiện thử thách tiết kiệm."),
+    "💼 Freelancer Workspace": ("Khách hàng, dự án, giá trị công việc và khoản đã nhận.", "Tổng giá trị dự án, doanh thu đã nhận và khoản còn phải thu."),
+    "🤖 AI Financial Assistant": ("Hồ sơ, thu nhập, chi tiêu, ngân sách, nợ và tiết kiệm bạn đã khai báo.", "Tỷ lệ chi tiêu, thặng dư ước tính, quỹ dự phòng và gợi ý hành động theo quy tắc."),
+    "⏱️ Rate Calculator": ("Thu nhập mong muốn, số giờ làm việc, chi phí và ngày làm việc.", "Giá dịch vụ gợi ý theo giờ, ngày và dự án."),
+    "🧾 Thuế TNCN Freelancer": ("Doanh thu, khoản giảm trừ và các giả định cần thiết.", "Số thuế ước tính và thu nhập còn lại theo dữ liệu nhập."),
+    "🫙 Chia dòng tiền": ("Số tiền nhận được và tỷ lệ hoặc số tiền muốn phân bổ.", "Số tiền dành cho từng quỹ cá nhân."),
+    "📄 Báo giá & Invoice": ("Tên dịch vụ, số lượng, đơn giá và thuế (nếu có).", "Thành tiền và tổng giá trị báo giá."),
+    "⚖️ Personal Budget Split": ("Tổng thu nhập cá nhân trong kỳ.", "Số tiền tham khảo theo nhóm nhu cầu, mong muốn và tiết kiệm/trả nợ."),
+    "🎯 Personal Expense Plan": ("Danh sách khoản chi dự kiến và mức dự phòng.", "Tổng chi phí ước tính cho kế hoạch."),
+    "🌱 Goal Savings Calculator": ("Số tiền mục tiêu, số tiền hiện có và thời gian còn lại.", "Số tiền cần tiết kiệm mỗi tháng để đạt mục tiêu."),
+    "— 7 CÔNG CỤ TÀI CHÍNH —": ("Chọn công cụ phù hợp và nhập các thông tin được yêu cầu.", "Kết quả tính toán theo công thức của từng công cụ."),
+    "📘 Giới thiệu & Hướng dẫn": ("Không cần nhập dữ liệu.", "Xem cách sử dụng, quy trình tính toán và ý nghĩa từng mục."),
+}
+if page in PAGE_GUIDES and page != "📘 Giới thiệu & Hướng dẫn":
+    guide_input, guide_result = PAGE_GUIDES[page]
+    st.markdown(
+        f'<div class="page-guide"><div class="guide-label">Bạn khai báo</div><div>{guide_input}</div>'
+        f'<div class="guide-label" style="margin-top:9px">FINANCELIFE tính toán</div><div><strong>{guide_result}</strong></div></div>',
+        unsafe_allow_html=True,
+    )
 
 # =========================================================
 # GIỚI THIỆU VÀ HƯỚNG DẪN SỬ DỤNG
@@ -749,7 +904,7 @@ uid = st.session_state.user_id
 if page == "📘 Giới thiệu & Hướng dẫn":
     heading("FINANCELIFE là gì?", "Ứng dụng giúp mỗi người tự ghi chép và hiểu rõ tình hình tài chính của chính mình.")
     st.markdown("### 1. Mục tiêu của ứng dụng")
-    st.write("FINANCELIFE là sổ quản lý tài chính cá nhân. Mỗi người tạo một tài khoản riêng, tự nhập các khoản thu nhập, chi tiêu, ngân sách, khoản nợ và mục tiêu tiết kiệm. Hệ thống chỉ lấy dữ liệu của tài khoản đang đăng nhập để tính toán và đưa ra kết quả tương ứng.")
+    st.write("FINANCELIFE là sổ quản lý tài chính cá nhân. Mỗi người tạo một hồ sơ cá nhân bằng mã hồ sơ riêng, tự nhập các khoản thu nhập, chi tiêu, ngân sách, khoản nợ và mục tiêu tiết kiệm. Hệ thống chỉ lấy dữ liệu của hồ sơ đang mở để tính toán và đưa ra kết quả tương ứng.")
 
     st.markdown("### 2. Bạn cần nhập những thông tin nào?")
     input_sections = [
@@ -773,7 +928,7 @@ if page == "📘 Giới thiệu & Hướng dẫn":
 
     st.markdown("### 4. Quy trình sử dụng đơn giản")
     steps = [
-        ("Bước 1 – Tạo tài khoản", "Mỗi người đăng ký bằng email riêng để có dữ liệu độc lập."),
+        ("Bước 1 – Tạo hồ sơ", "Tạo hồ sơ cá nhân và lưu lại mã hồ sơ được cấp."),
         ("Bước 2 – Khai báo hồ sơ", "Nhập tình hình tài chính ban đầu của bản thân."),
         ("Bước 3 – Ghi chép mỗi ngày", "Thêm khoản thu nhập và chi tiêu ngay khi phát sinh."),
         ("Bước 4 – Lập kế hoạch", "Đặt ngân sách tháng và mục tiêu tiết kiệm."),
@@ -785,8 +940,8 @@ if page == "📘 Giới thiệu & Hướng dẫn":
             st.write(detail)
 
     st.markdown("### 5. Dữ liệu cá nhân được tách như thế nào?")
-    st.info("Ví dụ: tài khoản A chỉ nhìn thấy giao dịch, ngân sách và mục tiêu do A nhập. Tài khoản B chỉ nhìn thấy dữ liệu do B nhập. Khi đăng nhập, hệ thống lấy mã tài khoản hiện tại để lọc dữ liệu trước khi hiển thị hoặc tính toán.")
-    st.caption("Luồng xử lý: Người dùng nhập dữ liệu → Streamlit nhận dữ liệu → Python tính toán theo user_id → Turso lưu trữ → FINANCELIFE hiển thị kết quả riêng cho tài khoản đó.")
+    st.info("Ví dụ: hồ sơ A chỉ nhìn thấy giao dịch, ngân sách và mục tiêu do A nhập. Hồ sơ B chỉ nhìn thấy dữ liệu do B nhập. Khi mở hồ sơ, hệ thống lấy user_id tương ứng để lọc dữ liệu trước khi hiển thị hoặc tính toán.")
+    st.caption("Luồng xử lý: Người dùng nhập dữ liệu → Streamlit nhận dữ liệu → Python tính toán theo user_id → Turso lưu trữ → FINANCELIFE hiển thị kết quả riêng cho hồ sơ đó.")
 
     st.markdown("### 6. Công nghệ sử dụng")
     tech = [
@@ -794,13 +949,13 @@ if page == "📘 Giới thiệu & Hướng dẫn":
         ["Python", "Kiểm tra dữ liệu và thực hiện công thức tính toán."],
         ["Pandas", "Tổng hợp thu nhập, chi tiêu và ngân sách."],
         ["Plotly", "Trực quan hóa kết quả bằng biểu đồ."],
-        ["Turso", "Lưu trữ trực tuyến dữ liệu riêng của từng tài khoản."],
-        ["bcrypt", "Băm mật khẩu trước khi lưu vào cơ sở dữ liệu."],
+        ["Turso", "Lưu trữ trực tuyến dữ liệu riêng của từng hồ sơ cá nhân."],
+        ["Mã hồ sơ", "Mã truy cập ngẫu nhiên; cơ sở dữ liệu chỉ lưu khóa tra cứu đã băm."],
     ]
     st.table(pd.DataFrame(tech, columns=["Công nghệ", "Vai trò"]))
 
     st.markdown("### 7. Đoạn giới thiệu để trình bày với giảng viên")
-    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo tài khoản riêng và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của tài khoản đang đăng nhập, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. Dữ liệu của các tài khoản được lưu riêng trên Turso Cloud, vì vậy mỗi người chỉ xem được kết quả từ thông tin do chính mình nhập.")
+    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo hồ sơ riêng bằng mã truy cập và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của hồ sơ đang mở, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. Dữ liệu của các tài khoản được lưu riêng trên Turso Cloud, vì vậy mỗi người chỉ xem được kết quả từ thông tin do chính mình nhập.")
     st.caption("Phần phân tích sử dụng công thức và quy tắc được lập trình sẵn; không phải chatbot AI tạo sinh hoặc mô hình học máy.")
 
 # =========================================================
@@ -808,7 +963,7 @@ if page == "📘 Giới thiệu & Hướng dẫn":
 # =========================================================
 if page == "🏠 Dashboard":
     current_month = date.today().strftime("%Y-%m")
-    heading("Tổng quan tài chính tháng này", "Các chỉ số dưới đây chỉ được tính từ dữ liệu bạn đã nhập trong tài khoản hiện tại.")
+    heading("Tổng quan tài chính tháng này", "Các chỉ số dưới đây chỉ được tính từ dữ liệu bạn đã nhập trong hồ sơ hiện tại.")
     try:
         tx = db_select("transactions", order=("transaction_date", True), limit=2000)
         goals = db_select("goals", order=("created_at", True))
@@ -896,7 +1051,7 @@ elif page in {"💰 Ghi nhận thu nhập", "🧾 Ghi nhận chi tiêu"}:
     is_income = page == "💰 Ghi nhận thu nhập"
     kind = "income" if is_income else "expense"
     section_title = "Ghi nhận thu nhập cá nhân" if is_income else "Ghi nhận chi tiêu cá nhân"
-    heading(section_title, "Mỗi khoản bạn nhập sẽ được lưu trong tài khoản riêng và dùng để cập nhật báo cáo tài chính của bạn.")
+    heading(section_title, "Mỗi khoản bạn nhập sẽ được lưu trong hồ sơ riêng và dùng để cập nhật báo cáo tài chính của bạn.")
     categories = (
         ["Lương", "Freelance", "Kinh doanh", "Thưởng", "Đầu tư", "Trợ cấp", "Nguồn thu khác"]
         if is_income else
@@ -1017,7 +1172,7 @@ elif page == "📊 Ngân sách cá nhân":
                                 "planned_amount": float(row["Ngân sách dự kiến (VNĐ)"]),
                                 "note": "Ngân sách do người dùng tự thiết lập",
                             })
-                    st.success("Đã lưu ngân sách riêng cho tài khoản của bạn.")
+                    st.success("Đã lưu ngân sách riêng cho hồ sơ của bạn.")
                     st.rerun()
                 except Exception as e:
                     notify_error("Không lưu được ngân sách", e)
@@ -1132,7 +1287,7 @@ elif page == "🌈 Dream Goals":
 # FREELANCER WORKSPACE
 # =========================================================
 elif page == "💼 Freelancer Workspace":
-    heading("Quản lý công việc và thu nhập Freelancer", "Tự ghi thông tin khách hàng, dự án, giá trị hợp đồng và khoản tiền bạn đã nhận. Dữ liệu chỉ hiển thị trong tài khoản của bạn.")
+    heading("Quản lý công việc và thu nhập Freelancer", "Tự ghi thông tin khách hàng, dự án, giá trị hợp đồng và khoản tiền bạn đã nhận. Dữ liệu chỉ hiển thị trong hồ sơ của bạn.")
     tab1,tab2 = st.tabs(["Khách hàng","Dự án"])
     with tab1:
         with st.form("client_form",clear_on_submit=True):
@@ -1374,7 +1529,7 @@ elif page == "🤖 AI Financial Assistant":
                         "findings": [{"level": level, "title": title, "detail": msg} for level, title, msg in findings],
                     }
                 )
-                st.success("Đã lưu bản phân tích vào lịch sử tài khoản của bạn.")
+                st.success("Đã lưu bản phân tích vào lịch sử hồ sơ của bạn.")
             except Exception as e:
                 notify_error("Không lưu được phân tích", e)
 
@@ -1407,7 +1562,7 @@ elif page == "🤖 AI Financial Assistant":
 # ORIGINAL 7 FINANCIAL TOOLS
 # =========================================================
 elif page == "— 7 CÔNG CỤ TÀI CHÍNH —":
-    heading("7 công cụ tính toán tài chính", "Nhập các thông tin cần thiết để nhận kết quả tham khảo. Bạn có thể lưu kết quả vào lịch sử tài khoản.")
+    heading("7 công cụ tính toán tài chính", "Nhập các thông tin cần thiết để nhận kết quả tham khảo. Bạn có thể lưu kết quả vào lịch sử hồ sơ cá nhân.")
     st.info("Chọn nhóm **Phân tích và tính toán** ở menu bên trái, sau đó chọn một trong bảy công cụ. Mỗi công cụ có phần giải thích đầu trang để bạn biết cần nhập gì và đọc kết quả như thế nào.")
 
 elif page == "⏱️ Rate Calculator":
@@ -1580,7 +1735,7 @@ elif page == "⚖️ Personal Budget Split":
                     "saving_percent": float(saving_pct),
                     "budget": budget.to_dict(orient="records"),
                 })
-                st.success("Đã lưu phương án vào lịch sử của tài khoản bạn.")
+                st.success("Đã lưu phương án vào lịch sử hồ sơ của bạn.")
             except Exception as e:
                 notify_error("Không lưu được phương án", e)
 
@@ -1611,7 +1766,7 @@ elif page == "🎯 Personal Expense Plan":
                 "subtotal": subtotal,
                 "total": total,
             })
-            st.success("Đã lưu kế hoạch vào tài khoản cá nhân của bạn.")
+            st.success("Đã lưu kế hoạch vào hồ sơ cá nhân của bạn.")
         except Exception as e:
             notify_error("Không lưu được kế hoạch", e)
 
@@ -1714,14 +1869,16 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
                      payload["goal_horizon"],payload["risk_profile"],profile_note,uid])
             else:
                 db_insert("profiles",payload)
-            st.success("Đã lưu hồ sơ tài chính riêng cho tài khoản của bạn.")
+            db_execute("UPDATE users SET display_name=%s WHERE id=%s", [display, uid])
+            st.session_state.display_name = display or st.session_state.get("display_name", "")
+            st.success("Đã lưu hồ sơ tài chính riêng cho bạn.")
             st.rerun()
         except Exception as e:
             notify_error("Không lưu được hồ sơ",e)
     if profile.get("avatar_path"):
         image_preview(profile["avatar_path"],150)
-    st.caption(f"Email đăng nhập: {st.session_state.user_email}")
-    st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho tài khoản cá nhân đang đăng nhập.")
+    st.caption("Bạn đang chỉnh sửa hồ sơ cá nhân hiện tại. Dùng nút ‘Đổi hồ sơ’ ở thanh bên để mở hồ sơ khác.")
+    st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho hồ sơ cá nhân hiện tại.")
 
 st.divider()
 st.caption("FINANCELIFE • Ứng dụng quản lý tài chính cá nhân • Streamlit + Turso Cloud")
