@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 """
 FINANCELIFE 3.0
-Streamlit + Neon PostgreSQL + Email/Password Authentication + Cloudinary Images
+Streamlit + Turso Cloud (SQLite-compatible) + Email/Password Authentication + Cloudinary Images
 Run: streamlit run app.py
 """
 
 import os
 import re
 import uuid
+import sqlite3
+import json
 import secrets
 from datetime import date, datetime, timedelta
 from io import BytesIO
@@ -55,13 +57,9 @@ hr {border-color:#E4EAF1;}
 """, unsafe_allow_html=True)
 
 # =========================================================
-# NEON POSTGRESQL + CLOUDINARY CONFIGURATION
+# TURSO CLOUD DATABASE + LOCAL SQLITE FALLBACK + CLOUDINARY
 # =========================================================
 import bcrypt
-import psycopg2
-from psycopg2 import sql
-from psycopg2.extras import RealDictCursor, Json
-from psycopg2.pool import ThreadedConnectionPool
 import cloudinary
 import cloudinary.uploader
 from cloudinary.utils import cloudinary_url
@@ -73,109 +71,140 @@ ALLOWED_TABLES = {
     "calendar_events", "saving_challenges", "tool_records"
 }
 
-def get_secret(name, default=None):
-    """Read Streamlit secrets first, then environment variables."""
-    try:
-        value = st.secrets.get(name, None)
-        if value not in (None, ""):
-            return value
-    except Exception:
-        pass
+
+def _read_secret(name, default=None):
+    """Read a credential from environment variables or Streamlit Secrets."""
     value = os.getenv(name)
-    return value if value not in (None, "") else default
-
-
-def get_neon_database_url():
-    """
-    Accept common deployment formats:
-      DATABASE_URL = "postgresql://..."
-      NEON_DATABASE_URL = "postgresql://..."
-      [neon]
-      database_url = "postgresql://..."
-    """
-    candidates = [
-        get_secret("DATABASE_URL"),
-        get_secret("NEON_DATABASE_URL"),
-    ]
+    if value:
+        return value.strip()
     try:
-        neon_section = st.secrets.get("neon", {})
-        if hasattr(neon_section, "get"):
-            candidates.append(neon_section.get("database_url"))
-            candidates.append(neon_section.get("DATABASE_URL"))
+        value = st.secrets.get(name, default)
+        return str(value).strip() if value else default
     except Exception:
-        pass
-
-    for candidate in candidates:
-        if isinstance(candidate, str):
-            candidate = candidate.strip().strip('"').strip("'")
-            if candidate.startswith(("postgresql://", "postgres://")):
-                return candidate
-    return None
+        return default
 
 
-DATABASE_URL = get_neon_database_url()
-CLOUDINARY_CLOUD_NAME = get_secret("CLOUDINARY_CLOUD_NAME")
-CLOUDINARY_API_KEY = get_secret("CLOUDINARY_API_KEY")
-CLOUDINARY_API_SECRET = get_secret("CLOUDINARY_API_SECRET")
+TURSO_DATABASE_URL = _read_secret("TURSO_DATABASE_URL")
+TURSO_AUTH_TOKEN = _read_secret("TURSO_AUTH_TOKEN")
+CLOUDINARY_CLOUD_NAME = _read_secret("CLOUDINARY_CLOUD_NAME")
+CLOUDINARY_API_KEY = _read_secret("CLOUDINARY_API_KEY")
+CLOUDINARY_API_SECRET = _read_secret("CLOUDINARY_API_SECRET")
 
-@st.cache_resource
-def get_db_pool(database_url):
-    if not database_url:
-        raise RuntimeError("Thiếu DATABASE_URL.")
-    return ThreadedConnectionPool(
-        minconn=1, maxconn=5, dsn=database_url,
-        sslmode="require", connect_timeout=12
+TURSO_CONFIG_INCOMPLETE = bool(TURSO_DATABASE_URL) != bool(TURSO_AUTH_TOKEN)
+USE_TURSO = bool(TURSO_DATABASE_URL and TURSO_AUTH_TOKEN)
+LOCAL_DB_PATH = os.path.abspath(
+    os.getenv(
+        "FINANCELIFE_DB_PATH",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "financelife_local.db")
     )
+)
+
 
 def db_connection():
-    pool = get_db_pool(DATABASE_URL)
-    return pool.getconn()
+    """Open a short-lived Turso HTTP connection, or local SQLite for development."""
+    if TURSO_CONFIG_INCOMPLETE:
+        raise RuntimeError(
+            "Thiếu cấu hình Turso: cần khai báo đồng thời TURSO_DATABASE_URL và "
+            "TURSO_AUTH_TOKEN trong Streamlit Secrets."
+        )
+    if USE_TURSO:
+        try:
+            import turso_serverless
+        except ImportError as exc:
+            raise RuntimeError(
+                "Chưa cài turso-serverless. Hãy triển khai lại để cài requirements.txt."
+            ) from exc
+        return turso_serverless.connect(TURSO_DATABASE_URL, auth_token=TURSO_AUTH_TOKEN)
 
-def release_db_connection(conn):
-    if conn is not None:
-        get_db_pool(DATABASE_URL).putconn(conn)
+    db_dir = os.path.dirname(LOCAL_DB_PATH)
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
+    conn = sqlite3.connect(LOCAL_DB_PATH, timeout=30, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
+    return conn
+
+
+def _normalise_sql(query):
+    """Normalize placeholders and timestamps retained from the earlier SQL layer."""
+    query = str(query)
+    query = query.replace("%s", "?")
+    query = re.sub(r"\bNOW\(\)", "CURRENT_TIMESTAMP", query, flags=re.IGNORECASE)
+    return query
+
+
+def _decode_row(row, description=None):
+    """Convert SQLite/libSQL/Turso DB-API rows into dictionaries."""
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        item = dict(row)
+    elif hasattr(row, "keys"):
+        item = {key: row[key] for key in row.keys()}
+    else:
+        columns = []
+        if description:
+            columns = [col[0] if isinstance(col, (tuple, list)) else getattr(col, "name", str(col))
+                       for col in description]
+        item = dict(zip(columns, row)) if columns else {}
+    if isinstance(item.get("payload"), str):
+        try:
+            item["payload"] = json.loads(item["payload"])
+        except (TypeError, ValueError):
+            pass
+    return item
+
 
 def db_execute(query, params=None, fetch="none"):
     conn = db_connection()
     try:
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(query, params or ())
-            if fetch == "one":
-                result = cur.fetchone()
-            elif fetch == "all":
-                result = cur.fetchall()
+        values = []
+        for value in (params or []):
+            if isinstance(value, (dict, list)):
+                values.append(json.dumps(value, ensure_ascii=False))
             else:
-                result = cur.rowcount
-        conn.commit()
+                values.append(value)
+        cur = conn.execute(_normalise_sql(query), values)
         if fetch == "one":
-            return dict(result) if result else None
-        if fetch == "all":
-            return [dict(x) for x in result]
+            result = _decode_row(cur.fetchone(), getattr(cur, "description", None))
+        elif fetch == "all":
+            result = [
+                _decode_row(row, getattr(cur, "description", None))
+                for row in cur.fetchall()
+            ]
+        else:
+            result = getattr(cur, "rowcount", 0)
+        conn.commit()
         return result
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         raise
     finally:
-        release_db_connection(conn)
+        try:
+            conn.close()
+        except Exception:
+            pass
+
 
 def db_select(table, columns="*", filters=None, order=None, limit=500):
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
-    # This app uses '*' or simple comma-separated column names only.
-    if columns != "*":
+    if columns == "*":
+        select_sql = "*"
+    else:
         col_names = [x.strip() for x in columns.split(",")]
         if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x) for x in col_names):
             raise ValueError("Tên cột không hợp lệ.")
-        select_sql = sql.SQL(", ").join(map(sql.Identifier, col_names))
-    else:
-        select_sql = sql.SQL("*")
-    query = sql.SQL("SELECT {} FROM {}").format(select_sql, sql.Identifier(table))
+        select_sql = ", ".join(f'"{x}"' for x in col_names)
+    query = f'SELECT {select_sql} FROM "{table}"'
     clauses, values = [], []
-    # Defense in depth: all user-owned records are scoped to the signed-in user
-    # or a household the user belongs to, even if a caller forgets a filter.
     current_uid = st.session_state.get("user_id")
     if current_uid and table == "profiles":
-        clauses.append(sql.SQL("user_id = %s"))
+        clauses.append("user_id = ?")
         values.append(current_uid)
     elif current_uid and table in {
         "transactions", "goals", "shared_expenses", "freelancer_clients",
@@ -187,15 +216,13 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
              for v in [args[1]]), None
         )
         if household_filter:
-            clauses.append(sql.SQL("""
-                household_id = %s AND EXISTS (
-                    SELECT 1 FROM household_members hm
-                    WHERE hm.household_id = %s AND hm.user_id = %s
-                )
-            """))
+            clauses.append("""household_id = ? AND EXISTS (
+                SELECT 1 FROM household_members hm
+                WHERE hm.household_id = ? AND hm.user_id = ?
+            )""")
             values.extend([household_filter, household_filter, current_uid])
         else:
-            clauses.append(sql.SQL("user_id = %s"))
+            clauses.append("user_id = ?")
             values.append(current_uid)
     for method, args in (filters or []):
         if method != "eq" or len(args) != 2:
@@ -203,20 +230,19 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
         col, value = args
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", col):
             raise ValueError("Tên cột lọc không hợp lệ.")
-        clauses.append(sql.SQL("{} = %s").format(sql.Identifier(col)))
+        clauses.append(f'"{col}" = ?')
         values.append(value)
     if clauses:
-        query += sql.SQL(" WHERE ") + sql.SQL(" AND ").join(clauses)
+        query += " WHERE " + " AND ".join(clauses)
     if order:
         col, desc = order
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", col):
             raise ValueError("Tên cột sắp xếp không hợp lệ.")
-        query += sql.SQL(" ORDER BY {} {}").format(
-            sql.Identifier(col), sql.SQL("DESC" if desc else "ASC")
-        )
-    query += sql.SQL(" LIMIT %s")
+        query += f' ORDER BY "{col}" {"DESC" if desc else "ASC"}'
+    query += " LIMIT ?"
     values.append(max(1, min(int(limit), 2000)))
     return db_execute(query, values, "all")
+
 
 def db_insert(table, payload):
     if table not in ALLOWED_TABLES:
@@ -233,14 +259,13 @@ def db_insert(table, payload):
         raise PermissionError("Chỉ có thể tạo không gian do bạn sở hữu.")
     if table == "household_members" and current_uid and str(payload.get("user_id")) != str(current_uid):
         raise PermissionError("Không thể tự thêm tài khoản khác vào không gian.")
-    query = sql.SQL("INSERT INTO {} ({}) VALUES ({}) RETURNING *").format(
-        sql.Identifier(table),
-        sql.SQL(", ").join(map(sql.Identifier, cols)),
-        sql.SQL(", ").join(sql.Placeholder() for _ in cols)
-    )
-    values = [Json(v) if isinstance(v, (dict, list)) else v for v in payload.values()]
+    quoted_cols = ", ".join(f'"{c}"' for c in cols)
+    placeholders = ", ".join("?" for _ in cols)
+    query = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders}) RETURNING *'
+    values = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in payload.values()]
     row = db_execute(query, values, "one")
     return [row] if row else []
+
 
 def db_update(table, row_id, payload):
     if table not in ALLOWED_TABLES:
@@ -248,61 +273,47 @@ def db_update(table, row_id, payload):
     cols = list(payload.keys())
     if not cols or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
         raise ValueError("Dữ liệu cập nhật không hợp lệ.")
-    sets = sql.SQL(", ").join(
-        sql.SQL("{} = %s").format(sql.Identifier(c)) for c in cols
-    )
-    if table == "profiles":
-        where_sql = sql.SQL("id = %s AND user_id = %s")
-        where_vals = [row_id, st.session_state.user_id]
-    else:
-        where_sql = sql.SQL("id = %s AND user_id = %s")
-        where_vals = [row_id, st.session_state.user_id]
+    sets = ", ".join(f'"{c}" = ?' for c in cols)
+    where_sql = 'id = ? AND user_id = ?'
+    where_vals = [row_id, st.session_state.user_id]
     if table not in {"users", "profiles", "households", "household_members"}:
-        where_sql = sql.SQL("""
-            id = %s AND (
-                user_id = %s OR (
-                    household_id IS NOT NULL AND EXISTS (
-                        SELECT 1 FROM household_members hm
-                        WHERE hm.household_id = {}.household_id
-                          AND hm.user_id = %s
-                    )
+        where_sql = f"""id = ? AND (
+            user_id = ? OR (
+                household_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM household_members hm
+                    WHERE hm.household_id = "{table}".household_id
+                      AND hm.user_id = ?
                 )
             )
-        """).format(sql.Identifier(table))
+        )"""
         where_vals = [row_id, st.session_state.user_id, st.session_state.user_id]
-    query = sql.SQL("UPDATE {} SET {} WHERE {} RETURNING *").format(
-        sql.Identifier(table), sets, where_sql
-    )
-    vals = [Json(v) if isinstance(v, (dict, list)) else v for v in payload.values()]
+    query = f'UPDATE "{table}" SET {sets} WHERE {where_sql} RETURNING *'
+    vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in payload.values()]
     row = db_execute(query, vals + where_vals, "one")
     return [row] if row else []
+
 
 def db_delete(table, row_id):
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
     if table in {"users", "profiles"}:
-        where = sql.SQL("id = %s AND user_id = %s")
+        where = "id = ? AND user_id = ?"
         params = [row_id, st.session_state.user_id]
     elif table in {"households", "household_members"}:
-        where = sql.SQL("id = %s")
+        where = "id = ?"
         params = [row_id]
     else:
-        where = sql.SQL("""
-            id = %s AND (
-                user_id = %s OR (
-                    household_id IS NOT NULL AND EXISTS (
-                        SELECT 1 FROM household_members hm
-                        WHERE hm.household_id = {}.household_id
-                          AND hm.user_id = %s
-                    )
+        where = f"""id = ? AND (
+            user_id = ? OR (
+                household_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM household_members hm
+                    WHERE hm.household_id = "{table}".household_id
+                      AND hm.user_id = ?
                 )
             )
-        """).format(sql.Identifier(table))
+        )"""
         params = [row_id, st.session_state.user_id, st.session_state.user_id]
-    return db_execute(
-        sql.SQL("DELETE FROM {} WHERE {}").format(sql.Identifier(table), where),
-        params
-    )
+    return db_execute(f'DELETE FROM "{table}" WHERE {where}', params)
 
 def money(v):
     try:
@@ -328,7 +339,7 @@ def safe_float(value, default=0):
 
 def notify_error(prefix, exc):
     st.error(f"{prefix}: {str(exc)}")
-    st.caption("Kiểm tra DATABASE_URL, cấu trúc Neon và cấu hình Cloudinary.")
+    st.caption("Kiểm tra kết nối Turso hoặc SQLite cục bộ và cấu hình Cloudinary (nếu có tải ảnh).")
 
 def configure_cloudinary():
     if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
@@ -479,22 +490,22 @@ def authenticate_user(email, password):
     return user
 
 # =========================================================
-# AUTOMATIC NEON DATABASE INITIALIZATION
+# AUTOMATIC SQLITE DATABASE INITIALIZATION
 # Tables are created/updated by app.py so the GitHub project needs only 3 files.
 # =========================================================
-NEON_SCHEMA_SQL = r"""
+SQLITE_SCHEMA_SQL = r"""
 
 CREATE TABLE IF NOT EXISTS users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     display_name TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS profiles (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     display_name TEXT NOT NULL DEFAULT '',
     avatar_path TEXT,
     age_range TEXT,
@@ -502,155 +513,135 @@ CREATE TABLE IF NOT EXISTS profiles (
     income_source TEXT,
     income_stability TEXT,
     dependents INTEGER NOT NULL DEFAULT 0,
-    monthly_income NUMERIC(18,2) NOT NULL DEFAULT 0,
-    fixed_expenses NUMERIC(18,2) NOT NULL DEFAULT 0,
-    variable_budget NUMERIC(18,2) NOT NULL DEFAULT 0,
-    monthly_debt_payment NUMERIC(18,2) NOT NULL DEFAULT 0,
-    debt_balance NUMERIC(18,2) NOT NULL DEFAULT 0,
-    savings_balance NUMERIC(18,2) NOT NULL DEFAULT 0,
-    emergency_fund NUMERIC(18,2) NOT NULL DEFAULT 0,
+    monthly_income REAL NOT NULL DEFAULT 0,
+    fixed_expenses REAL NOT NULL DEFAULT 0,
+    variable_budget REAL NOT NULL DEFAULT 0,
+    monthly_debt_payment REAL NOT NULL DEFAULT 0,
+    debt_balance REAL NOT NULL DEFAULT 0,
+    savings_balance REAL NOT NULL DEFAULT 0,
+    emergency_fund REAL NOT NULL DEFAULT 0,
     financial_priority TEXT,
     goal_horizon TEXT,
     risk_profile TEXT,
     household_status TEXT,
     profile_note TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS age_range TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS occupation TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS income_source TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS income_stability TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS dependents INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_income NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS fixed_expenses NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS variable_budget NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_debt_payment NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS debt_balance NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS savings_balance NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS emergency_fund NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS financial_priority TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS goal_horizon TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS risk_profile TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS household_status TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS profile_note TEXT NOT NULL DEFAULT '';
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
-
 CREATE TABLE IF NOT EXISTS households (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     name TEXT NOT NULL,
-    owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     invite_code TEXT NOT NULL UNIQUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS household_members (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    household_id UUID NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner','member')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (household_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS transactions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('income','expense')),
-    amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    amount REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
     category TEXT NOT NULL DEFAULT 'Khác',
-    transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    transaction_date TEXT NOT NULL DEFAULT CURRENT_DATE,
     note TEXT NOT NULL DEFAULT '',
     receipt_path TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS goals (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     goal_type TEXT NOT NULL DEFAULT 'Khác',
-    target_amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (target_amount >= 0),
-    saved_amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (saved_amount >= 0),
-    due_date DATE,
+    target_amount REAL NOT NULL DEFAULT 0 CHECK (target_amount >= 0),
+    saved_amount REAL NOT NULL DEFAULT 0 CHECK (saved_amount >= 0),
+    due_date TEXT,
     image_path TEXT,
     note TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS shared_expenses (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
-    amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
+    amount REAL NOT NULL DEFAULT 0 CHECK (amount >= 0),
     payer TEXT NOT NULL DEFAULT '',
     category TEXT NOT NULL DEFAULT 'Khác',
-    expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    expense_date TEXT NOT NULL DEFAULT CURRENT_DATE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS freelancer_clients (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     contact TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS freelancer_projects (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
-    client_id UUID REFERENCES freelancer_clients(id) ON DELETE SET NULL,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
+    client_id TEXT REFERENCES freelancer_clients(id) ON DELETE SET NULL,
     name TEXT NOT NULL,
-    project_value NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (project_value >= 0),
-    paid_amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
-    deadline DATE,
+    project_value REAL NOT NULL DEFAULT 0 CHECK (project_value >= 0),
+    paid_amount REAL NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+    deadline TEXT,
     status TEXT NOT NULL DEFAULT 'Mới',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS calendar_events (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
-    event_date DATE NOT NULL,
+    event_date TEXT NOT NULL,
     category TEXT NOT NULL DEFAULT 'Khác',
-    amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+    amount REAL NOT NULL DEFAULT 0,
     note TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS saving_challenges (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
-    target_amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (target_amount >= 0),
-    saved_amount NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (saved_amount >= 0),
-    start_date DATE NOT NULL DEFAULT CURRENT_DATE,
-    end_date DATE NOT NULL,
+    target_amount REAL NOT NULL DEFAULT 0 CHECK (target_amount >= 0),
+    saved_amount REAL NOT NULL DEFAULT 0 CHECK (saved_amount >= 0),
+    start_date TEXT NOT NULL DEFAULT CURRENT_DATE,
+    end_date TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'Đang tham gia',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS tool_records (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    household_id UUID REFERENCES households(id) ON DELETE CASCADE,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    household_id TEXT REFERENCES households(id) ON DELETE CASCADE,
     tool_key TEXT NOT NULL,
     title TEXT NOT NULL,
-    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    payload TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_household_members_user ON household_members(user_id);
@@ -667,39 +658,40 @@ CREATE INDEX IF NOT EXISTS idx_challenges_user ON saving_challenges(user_id);
 CREATE INDEX IF NOT EXISTS idx_tool_records_user_created ON tool_records(user_id, created_at DESC);
 
 
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS age_range TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS occupation TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS income_source TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS income_stability TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS dependents INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_income NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS fixed_expenses NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS variable_budget NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_debt_payment NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS debt_balance NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS savings_balance NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS emergency_fund NUMERIC(18,2) NOT NULL DEFAULT 0;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS financial_priority TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS goal_horizon TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS risk_profile TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS household_status TEXT;
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS profile_note TEXT NOT NULL DEFAULT '';
 """
 
-@st.cache_resource(show_spinner="Đang khởi tạo cơ sở dữ liệu Neon...")
-def initialize_neon_schema(database_url):
-    """Create required tables and indexes once per running app instance."""
-    conn = get_db_pool(database_url).getconn()
+
+def initialize_database_schema():
+    """Create all FINANCELIFE tables and indexes in Turso or local SQLite."""
+    conn = db_connection()
     try:
-        with conn.cursor() as cur:
-            cur.execute(NEON_SCHEMA_SQL)
+        if not USE_TURSO:
+            conn.execute("PRAGMA journal_mode = WAL")
+        # The Turso HTTP driver exposes DB-API execute(), not sqlite3.executescript().
+        # The schema contains ordinary CREATE TABLE/INDEX statements separated by semicolons.
+        for statement in SQLITE_SCHEMA_SQL.split(";"):
+            statement = statement.strip()
+            if statement:
+                conn.execute(statement)
         conn.commit()
         return True
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         raise
     finally:
-        get_db_pool(database_url).putconn(conn)
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+@st.cache_resource(show_spinner=False)
+def ensure_database_schema_once():
+    """Initialize schema once per Streamlit server process."""
+    return initialize_database_schema()
 
 # =========================================================
 # EMAIL AUTHENTICATION (PASSWORD HASHED WITH BCRYPT)
@@ -719,10 +711,16 @@ def auth_screen():
         - 💼 Theo dõi thu nhập và dự án Freelancer
         - 🧾 Quản lý chi tiêu, ngân sách và mục tiêu
         - ❤️ Chia sẻ tài chính cùng người thân
-        - 🔐 Mật khẩu được băm bằng bcrypt trước khi lưu Neon
+        - 🔐 Mật khẩu được băm bằng bcrypt trước khi lưu
         """)
         st.info("Mỗi email có một tài khoản riêng. Thu nhập, chi tiêu, hồ sơ và mục tiêu được lưu riêng; chỉ dữ liệu bạn chủ động đưa vào không gian chung mới được chia sẻ.")
     with right:
+        if not USE_TURSO:
+            st.warning(
+                "Ứng dụng đang ở chế độ SQLite cục bộ để chạy thử. "
+                "Khi đưa lên Streamlit Community Cloud, hãy cấu hình TURSO_DATABASE_URL "
+                "và TURSO_AUTH_TOKEN trong Settings → Secrets để dữ liệu được lưu bền vững."
+            )
         mode = st.radio("Tài khoản", ["Đăng nhập", "Tạo tài khoản"], horizontal=True)
         email = st.text_input("Email", key="auth_email")
         password = st.text_input("Mật khẩu", type="password", key="auth_password")
@@ -732,10 +730,12 @@ def auth_screen():
                 try:
                     create_user(email, password, display_name)
                     st.success("Tạo tài khoản thành công. Bạn có thể đăng nhập.")
-                except psycopg2.errors.UniqueViolation:
-                    st.error("Email này đã được đăng ký.")
                 except Exception as e:
-                    st.error(f"Không thể đăng ký: {e}")
+                    message = str(e).lower()
+                    if "unique" in message or "already exists" in message or "constraint" in message:
+                        st.error("Email này đã được đăng ký.")
+                    else:
+                        st.error(f"Không thể đăng ký: {e}")
         else:
             if st.button("Đăng nhập", type="primary", use_container_width=True):
                 try:
@@ -752,46 +752,16 @@ def auth_screen():
                     st.error(f"Đăng nhập thất bại: {e}")
         st.caption("Mật khẩu tối thiểu 10 ký tự. Hãy dùng mật khẩu riêng, không tái sử dụng mật khẩu quan trọng.")
 
-if not DATABASE_URL:
-    st.error("FINANCELIFE chưa nhận được kết nối Neon (DATABASE_URL).")
-    st.markdown("### Cấu hình trên Streamlit Community Cloud")
-    st.markdown("""
-    1. Mở ứng dụng trên Streamlit Cloud.
-    2. Chọn **Manage app → Settings → Secrets**.
-    3. Dán cấu hình TOML ở bên dưới.
-    4. Nhấn **Save**, sau đó chọn **Reboot app**.
-    """)
-    st.code(
-        'DATABASE_URL = "DÁN_NEON_CONNECTION_STRING_THẬT_VÀO_ĐÂY"',
-        language="toml"
-    )
-    st.markdown("### Lấy Connection String ở đâu?")
-    st.markdown("""
-    1. Mở **Neon Dashboard** và chọn đúng project.
-    2. Nhấn **Connect**.
-    3. Chọn đúng database và role.
-    4. Bật **Pooled connection** nếu có.
-    5. Sao chép toàn bộ connection string và thay nội dung mẫu ở trên.
-    """)
-    st.info("Connection String phải bắt đầu bằng `postgresql://` hoặc `postgres://`. Không được để nguyên chữ mẫu.")
-    st.markdown("### Nếu chạy trên máy tính")
-    st.markdown("Tạo `.streamlit/secrets.toml` trong thư mục dự án, rồi đặt cùng dòng `DATABASE_URL` như trên.")
-    st.warning("Không gửi Connection String, tên đăng nhập hoặc mật khẩu Neon cho người khác. Không đưa secrets.toml lên GitHub.")
-    st.stop()
 try:
-    # Automatically create/update all required tables in Neon.
-    initialize_neon_schema(DATABASE_URL)
+    # Turso Cloud is durable across Streamlit restarts. Local SQLite is development-only.
+    ensure_database_schema_once()
     db_execute("SELECT 1 AS ok", fetch="one")
 except Exception as e:
-    st.error("Không thể khởi tạo hoặc kết nối Neon.")
-    st.markdown("Kiểm tra lần lượt:")
-    st.markdown(
-        "- Connection String được sao chép đầy đủ từ Neon → **Connect**.\n"
-        "- Đã thay USER, PASSWORD, HOST và DB bằng thông tin thật.\n"
-        "- Mật khẩu có ký tự đặc biệt (`@`, `#`, `/`, `%`) đã được URL-encode.\n"
-        "- Đã bật SSL (`sslmode=require`) và dùng đúng database.\n"
-        "- Role Neon có quyền tạo bảng, index và cập nhật schema."
-    )
+    st.error("Không thể kết nối hoặc khởi tạo cơ sở dữ liệu FINANCELIFE.")
+    if USE_TURSO:
+        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database.")
+    else:
+        st.caption(f"Chế độ SQLite thử nghiệm: {LOCAL_DB_PATH}")
     st.caption(f"Chi tiết kỹ thuật: {type(e).__name__}: {e}")
     st.stop()
 
@@ -831,6 +801,10 @@ with st.sidebar:
     st.markdown("## 💸 FINANCELIFE")
     st.caption("SMART PERSONAL FINANCE")
     st.write(f"👤 {st.session_state.get('display_name') or st.session_state.user_email}")
+    if USE_TURSO:
+        st.caption("Lưu trữ: Turso Cloud • Đồng bộ trực tuyến")
+    else:
+        st.caption("Lưu trữ: SQLite cục bộ • Chỉ dùng thử nghiệm")
     household_options = {"Cá nhân": None}
     for h in st.session_state.households:
         household_options[f"🏡 {h['name']}"] = h["id"]
@@ -936,7 +910,7 @@ if page == "🏠 Dashboard":
 # SMART EXPENSE TRACKER
 # =========================================================
 elif page == "💳 Smart Expense Tracker":
-    heading("Smart Expense Tracker", "Ghi nhận thu nhập và chi tiêu, gắn danh mục và lưu lịch sử lên Cloud.")
+    heading("Smart Expense Tracker", "Ghi nhận thu nhập và chi tiêu, gắn danh mục và lưu lịch sử vào cơ sở dữ liệu.")
     with st.form("transaction_form", clear_on_submit=True):
         c1,c2,c3 = st.columns(3)
         with c1:
@@ -1723,4 +1697,4 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
     st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho tài khoản của bạn; không được chia sẻ tự động với thành viên Couple Finance.")
 
 st.divider()
-st.caption("FINANCELIFE 3.0 • Neon PostgreSQL • Email Authentication • Personal Finance")
+st.caption("FINANCELIFE 3.0 • Turso Cloud / Local SQLite • Email Authentication • Personal Finance")
