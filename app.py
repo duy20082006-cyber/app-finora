@@ -700,18 +700,18 @@ def auth_screen():
     st.markdown("""
     <div class="hero">
       <h1>FINANCELIFE 3.0</h1>
-      <p>Smart Personal Finance & Family Hub</p>
-      <p>Không gian tài chính riêng tư cho từng tài khoản, Freelancer, Creator, cặp đôi và gia đình trẻ.</p>
+      <p>ỨNG DỤNG QUẢN LÝ TÀI CHÍNH CÁ NHÂN</p>
+      <p>Theo dõi tiền vào – tiền ra, lập kế hoạch tiết kiệm và quản lý tài chính gia đình hoặc công việc tự do.</p>
     </div>
     """, unsafe_allow_html=True)
     left, right = st.columns([1.05, .95], gap="large")
     with left:
-        st.markdown("### Quản lý tiền bạc, sống chủ động hơn")
+        st.markdown("### Quản lý tiền bạc theo cách đơn giản")
         st.markdown("""
-        - 💼 Theo dõi thu nhập và dự án Freelancer
-        - 🧾 Quản lý chi tiêu, ngân sách và mục tiêu
-        - ❤️ Chia sẻ tài chính cùng người thân
-        - 🔐 Mật khẩu được băm bằng bcrypt trước khi lưu
+        - 💰 Ghi lại các khoản thu nhập và chi tiêu
+        - 🎯 Đặt mục tiêu và theo dõi số tiền tiết kiệm
+        - ❤️ Quản lý khoản chi chung với gia đình hoặc người đồng hành
+        - 💼 Theo dõi khách hàng, dự án và khoản cần thu
         """)
         st.info("Mỗi email có một tài khoản riêng. Thu nhập, chi tiêu, hồ sơ và mục tiêu được lưu riêng; chỉ dữ liệu bạn chủ động đưa vào không gian chung mới được chia sẻ.")
     with right:
@@ -750,7 +750,7 @@ def auth_screen():
                         st.rerun()
                 except Exception as e:
                     st.error(f"Đăng nhập thất bại: {e}")
-        st.caption("Mật khẩu tối thiểu 10 ký tự. Hãy dùng mật khẩu riêng, không tái sử dụng mật khẩu quan trọng.")
+        st.caption("Mật khẩu tối thiểu 10 ký tự. Mỗi email có một không gian dữ liệu riêng.")
 
 try:
     # Turso Cloud is durable across Streamlit restarts. Local SQLite is development-only.
@@ -813,48 +813,123 @@ with st.sidebar:
     selected_label = next((k for k,v in household_options.items() if v == current_id), "Cá nhân")
     selected = st.selectbox("Không gian đang xem", labels, index=labels.index(selected_label))
     st.session_state.active_household_id = household_options[selected]
-    page = st.radio("ĐIỀU HƯỚNG", [
-        "🏠 Dashboard",
-        "💳 Smart Expense Tracker",
-        "🌈 Dream Goals",
-        "❤️ Couple Finance",
-        "💼 Freelancer Workspace",
-        "📅 Financial Calendar",
-        "🏆 Saving Challenge",
-        "🤖 AI Financial Assistant",
-        "👤 Hồ sơ tài chính cá nhân",
-        "— 7 CÔNG CỤ TÀI CHÍNH —",
-        "⏱️ Rate Calculator",
-        "🧾 Thuế TNCN Freelancer",
-        "🫙 Chia dòng tiền",
-        "📄 Báo giá & Invoice",
-        "⚖️ Fair Split Calculator",
-        "🎯 Wedding / Baby Budget",
-        "🌱 Goal Savings Calculator",
-        "⚙️ Hồ sơ & Tài khoản"
-    ], label_visibility="collapsed")
+    st.markdown("### MENU CHỨC NĂNG")
+    navigation = {
+        "Tổng quan": {
+            "🏠 Tổng quan tài chính": "🏠 Dashboard",
+        },
+        "Quản lý tiền bạc": {
+            "💳 Ghi nhận thu – chi": "💳 Smart Expense Tracker",
+            "🎯 Mục tiêu tiết kiệm": "🌈 Dream Goals",
+            "📅 Lịch thanh toán và sự kiện": "📅 Financial Calendar",
+            "🏆 Thử thách tiết kiệm": "🏆 Saving Challenge",
+        },
+        "Gia đình và công việc": {
+            "❤️ Tài chính gia đình / cặp đôi": "❤️ Couple Finance",
+            "💼 Quản lý công việc Freelancer": "💼 Freelancer Workspace",
+        },
+        "Phân tích và tính toán": {
+            "📊 Phân tích tình hình tài chính": "🤖 AI Financial Assistant",
+            "🧮 Giới thiệu 7 công cụ tính toán": "— 7 CÔNG CỤ TÀI CHÍNH —",
+            "⏱️ Tính giá dịch vụ Freelancer": "⏱️ Rate Calculator",
+            "🧾 Ước tính thuế thu nhập cá nhân": "🧾 Thuế TNCN Freelancer",
+            "🫙 Phân bổ khoản thu nhập": "🫙 Chia dòng tiền",
+            "📄 Lập báo giá cho khách hàng": "📄 Báo giá & Invoice",
+            "⚖️ Chia chi phí theo thu nhập": "⚖️ Fair Split Calculator",
+            "🎉 Dự trù cưới hoặc sinh con": "🎯 Wedding / Baby Budget",
+            "🌱 Tính số tiền tiết kiệm mỗi tháng": "🌱 Goal Savings Calculator",
+        },
+        "Cá nhân và hướng dẫn": {
+            "👤 Hồ sơ tài chính cá nhân": "👤 Hồ sơ tài chính cá nhân",
+            "📘 Giới thiệu và hướng dẫn sử dụng": "📘 Giới thiệu & Hướng dẫn",
+            "⚙️ Hồ sơ và tài khoản": "⚙️ Hồ sơ & Tài khoản",
+        },
+    }
+    group_names = list(navigation.keys())
+    current_group = st.selectbox("Nhóm chức năng", group_names, key="nav_group")
+    selected_label = st.selectbox("Chọn chức năng", list(navigation[current_group].keys()), key="nav_page")
+    page = navigation[current_group][selected_label]
+    st.caption("Chọn nhóm trước, sau đó chọn chức năng cần dùng.")
     st.divider()
     if st.button("Đăng xuất", use_container_width=True):
         for k in ["authenticated","user_id","user_email","display_name","active_household_id","households"]:
             st.session_state.pop(k, None)
         st.rerun()
 
-st.markdown("""
-<div class="hero">
-  <h1>FINANCELIFE 3.0</h1>
-  <p>Smart money decisions for your independent life.</p>
-  <p>Quản lý tài chính cá nhân và gia đình trong một không gian an toàn.</p>
-</div>
-""", unsafe_allow_html=True)
+st.markdown("## 💸 FINANCELIFE")
+st.caption("Quản lý thu – chi • Lập kế hoạch tiết kiệm • Theo dõi tài chính gia đình và công việc")
+st.divider()
 
 uid = st.session_state.user_id
 hid = current_household_id()
 
 # =========================================================
+# GIỚI THIỆU VÀ HƯỚNG DẪN SỬ DỤNG
+# =========================================================
+if page == "📘 Giới thiệu & Hướng dẫn":
+    heading("Giới thiệu FINANCELIFE", "Một ứng dụng giúp người dùng ghi nhận, theo dõi và lập kế hoạch cho các khoản tiền trong cuộc sống.")
+    st.markdown("### 1. FINANCELIFE dùng để làm gì?")
+    st.write("FINANCELIFE hỗ trợ người dùng quản lý tài chính cá nhân trên một giao diện thống nhất. Người dùng có thể ghi lại thu nhập và chi tiêu, đặt mục tiêu tiết kiệm, theo dõi khoản chi chung và quản lý các công việc Freelancer.")
+
+    st.markdown("### 2. Cách sử dụng theo 5 bước")
+    steps = [
+        ("Bước 1 – Tạo tài khoản", "Đăng ký bằng email và mật khẩu để có không gian dữ liệu riêng."),
+        ("Bước 2 – Khai báo hồ sơ", "Nhập nghề nghiệp, thu nhập, chi phí và mục tiêu để hệ thống hiểu bối cảnh tài chính."),
+        ("Bước 3 – Ghi nhận thu và chi", "Mỗi khi nhận tiền hoặc chi tiền, thêm một giao dịch với ngày, số tiền và danh mục."),
+        ("Bước 4 – Lập kế hoạch", "Tạo mục tiêu tiết kiệm, lịch thanh toán hoặc dùng các công cụ tính toán phù hợp."),
+        ("Bước 5 – Xem lại kết quả", "Mở Tổng quan tài chính hoặc Phân tích tình hình tài chính để theo dõi dữ liệu đã nhập."),
+    ]
+    for title, detail in steps:
+        with st.container(border=True):
+            st.markdown(f"**{title}**")
+            st.write(detail)
+
+    st.markdown("### 3. Các nhóm chức năng chính")
+    modules = [
+        ["Tổng quan tài chính", "Tổng hợp số tiền thu, số tiền chi, chênh lệch thu – chi và mục tiêu đang theo dõi."],
+        ["Ghi nhận thu – chi", "Lưu từng khoản thu nhập hoặc chi tiêu theo ngày và danh mục."],
+        ["Mục tiêu và tiết kiệm", "Đặt mục tiêu, cập nhật tiến độ và tính số tiền cần tiết kiệm định kỳ."],
+        ["Tài chính gia đình", "Tạo không gian chung để các thành viên chủ động chia sẻ khoản chi gia đình."],
+        ["Quản lý Freelancer", "Theo dõi khách hàng, dự án, giá trị hợp đồng và khoản thanh toán."],
+        ["Lịch và thử thách", "Nhắc người dùng các mốc tài chính và theo dõi kế hoạch tiết kiệm."],
+        ["Phân tích và 7 công cụ", "Tính toán các chỉ số hoặc ước tính theo dữ liệu người dùng nhập."],
+    ]
+    st.table(pd.DataFrame(modules, columns=["Nhóm chức năng", "Công dụng"] ))
+
+    st.markdown("### 4. Dữ liệu được xử lý như thế nào?")
+    flow_cols = st.columns(3)
+    flow_cols[0].markdown("**1. Người dùng nhập**")
+    flow_cols[0].info("Thu nhập, chi tiêu, hồ sơ và mục tiêu")
+    flow_cols[1].markdown("**2. Streamlit xử lý**")
+    flow_cols[1].info("Kiểm tra dữ liệu, tính toán và hiển thị kết quả")
+    flow_cols[2].markdown("**3. Turso lưu trữ**")
+    flow_cols[2].info("Lưu dữ liệu trực tuyến để tải lại khi đăng nhập")
+    st.caption("Luồng tổng quát: Người dùng → Giao diện Streamlit → Xử lý bằng Python → Cơ sở dữ liệu Turso → Hiển thị kết quả.")
+
+    st.markdown("### 5. Quyền riêng tư và tài khoản")
+    st.write("Mỗi tài khoản FINANCELIFE có mã người dùng riêng. Các hồ sơ, giao dịch, mục tiêu và kết quả tính toán được gắn với mã tài khoản đó. Dữ liệu chỉ được chia sẻ trong không gian gia đình khi người dùng chủ động tạo hoặc tham gia không gian chung.")
+    st.write("Mật khẩu được băm bằng bcrypt trước khi lưu. Người dùng FINANCELIFE không cần đăng nhập Turso; Turso chỉ là nơi lưu dữ liệu phía sau ứng dụng.")
+
+    st.markdown("### 6. Công nghệ sử dụng")
+    tech = [
+        ["Streamlit", "Xây dựng giao diện web và các biểu mẫu tương tác."],
+        ["Python", "Xử lý dữ liệu và thực hiện các công thức tính toán."],
+        ["Pandas", "Tổng hợp và xử lý bảng dữ liệu."],
+        ["Plotly", "Trực quan hóa cơ cấu thu – chi và tiến độ."],
+        ["Turso", "Lưu trữ dữ liệu trực tuyến, tương thích với SQLite / libSQL."],
+        ["bcrypt", "Băm mật khẩu trước khi lưu vào cơ sở dữ liệu."],
+    ]
+    st.table(pd.DataFrame(tech, columns=["Công nghệ", "Vai trò trong ứng dụng"]))
+
+    st.markdown("### 7. Gợi ý trình bày với giảng viên")
+    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Streamlit và Python. Người dùng tạo tài khoản, nhập hồ sơ và ghi nhận các khoản thu – chi. Từ dữ liệu đó, hệ thống tổng hợp trên Dashboard, hỗ trợ lập mục tiêu tiết kiệm, quản lý chi phí gia đình hoặc công việc Freelancer và cung cấp các công cụ tính toán. Dữ liệu được lưu trên Turso Cloud và phân tách theo từng tài khoản để người dùng có thể đăng nhập lại và tiếp tục sử dụng.")
+    st.caption("Lưu ý khi thuyết trình: phần Phân tích tình hình tài chính hiện dùng công thức và quy tắc lập trình sẵn, không nên giới thiệu đây là mô hình AI tạo sinh.")
+
+# =========================================================
 # DASHBOARD
 # =========================================================
 if page == "🏠 Dashboard":
-    heading("Dashboard tài chính", "Tổng quan thu nhập, chi tiêu và tiến độ mục tiêu của bạn.")
+    heading("Tổng quan tài chính", "Xem nhanh bạn đã ghi nhận bao nhiêu tiền thu vào, chi ra và các mục tiêu đang thực hiện.")
     try:
         tx = db_select("transactions", filters=[("eq", ("user_id", uid))], order=("transaction_date", True))
         # Also include household rows; RLS returns shared rows. Deduplicate by id.
@@ -867,11 +942,16 @@ if page == "🏠 Dashboard":
         expenses = sum(safe_float(r.get("amount")) for r in tx if r.get("kind") == "expense")
         balance = income - expenses
         metrics([
-            ("Tổng thu nhập", money(income), "Từ các giao dịch đã lưu."),
-            ("Tổng chi tiêu", money(expenses), "Từ các giao dịch đã lưu."),
-            ("Dòng tiền ròng", money(balance), "Thu nhập trừ chi tiêu."),
+            ("Tổng tiền đã thu", money(income), "Cộng tất cả giao dịch thu nhập đã lưu."),
+            ("Tổng tiền đã chi", money(expenses), "Cộng tất cả giao dịch chi tiêu đã lưu."),
+            ("Chênh lệch thu – chi", money(balance), "Tổng tiền thu trừ tổng tiền chi."),
             ("Mục tiêu đang theo dõi", str(len(goals)), "")
         ])
+        with st.expander("Cách đọc 4 chỉ số trên"):
+            st.write("**Tổng tiền đã thu:** cộng các khoản thu nhập bạn đã ghi nhận.")
+            st.write("**Tổng tiền đã chi:** cộng các khoản chi tiêu bạn đã ghi nhận.")
+            st.write("**Chênh lệch thu – chi:** lấy tổng thu trừ tổng chi; số dương nghĩa là tiền thu đang lớn hơn tiền chi trong dữ liệu đã nhập.")
+            st.write("**Mục tiêu đang theo dõi:** số mục tiêu tiết kiệm bạn đã tạo.")
         col1, col2 = st.columns([1.2, .8])
         with col1:
             if tx:
@@ -881,9 +961,9 @@ if page == "🏠 Dashboard":
                 by_kind["kind"] = by_kind["kind"].map({"income":"Thu nhập","expense":"Chi tiêu"}).fillna(by_kind["kind"])
                 plot_pie(by_kind, "kind", "amount", "Cơ cấu thu nhập và chi tiêu")
             else:
-                st.info("Chưa có giao dịch. Hãy thêm giao dịch đầu tiên trong Smart Expense Tracker.")
+                st.info("Bạn chưa ghi nhận giao dịch nào. Hãy bắt đầu bằng mục **Ghi nhận thu – chi** ở menu bên trái.")
         with col2:
-            st.markdown("#### Dự án Freelancer")
+            st.markdown("#### Công việc Freelancer")
             st.metric("Tổng dự án", len(projects))
             active = len([p for p in projects if p.get("status") not in ("Hoàn thành","Đã hủy")])
             st.metric("Dự án đang thực hiện", active)
@@ -910,7 +990,7 @@ if page == "🏠 Dashboard":
 # SMART EXPENSE TRACKER
 # =========================================================
 elif page == "💳 Smart Expense Tracker":
-    heading("Smart Expense Tracker", "Ghi nhận thu nhập và chi tiêu, gắn danh mục và lưu lịch sử vào cơ sở dữ liệu.")
+    heading("Ghi nhận thu – chi", "Nhập mỗi khoản tiền bạn nhận được hoặc đã sử dụng. Hệ thống sẽ lưu lại để tổng hợp ở trang Tổng quan.")
     with st.form("transaction_form", clear_on_submit=True):
         c1,c2,c3 = st.columns(3)
         with c1:
@@ -974,7 +1054,7 @@ elif page == "💳 Smart Expense Tracker":
 # DREAM GOALS
 # =========================================================
 elif page == "🌈 Dream Goals":
-    heading("Dream Goals", "Biến mục tiêu thành kế hoạch cụ thể với hình ảnh truyền cảm hứng và tiến độ tiết kiệm.")
+    heading("Mục tiêu tiết kiệm", "Đặt mục tiêu, nhập số tiền đang có và theo dõi số tiền còn cần tích lũy.")
     with st.form("goal_form", clear_on_submit=True):
         c1,c2 = st.columns(2)
         with c1:
@@ -1039,7 +1119,7 @@ elif page == "🌈 Dream Goals":
 # COUPLE FINANCE
 # =========================================================
 elif page == "❤️ Couple Finance":
-    heading("Couple Finance", "Tạo không gian chung để hai người theo dõi chi phí và mục tiêu gia đình.")
+    heading("Tài chính gia đình và cặp đôi", "Tạo không gian chung để các thành viên cùng theo dõi những khoản chi của gia đình.")
     st.markdown("#### Không gian gia đình")
     with st.form("household_create"):
         new_name = st.text_input("Tên không gian", placeholder="Gia đình An & Bình")
@@ -1112,7 +1192,7 @@ elif page == "❤️ Couple Finance":
 # FREELANCER WORKSPACE
 # =========================================================
 elif page == "💼 Freelancer Workspace":
-    heading("Freelancer Workspace", "Quản lý khách hàng, dự án, giá trị hợp đồng và trạng thái thanh toán.")
+    heading("Quản lý công việc Freelancer", "Lưu thông tin khách hàng, theo dõi dự án, giá trị hợp đồng và số tiền đã nhận.")
     tab1,tab2 = st.tabs(["Khách hàng","Dự án"])
     with tab1:
         with st.form("client_form",clear_on_submit=True):
@@ -1170,7 +1250,7 @@ elif page == "💼 Freelancer Workspace":
 # FINANCIAL CALENDAR
 # =========================================================
 elif page == "📅 Financial Calendar":
-    heading("Financial Calendar", "Lưu lịch nộp thuế, nhận tiền, thanh toán hóa đơn và các mốc tài chính.")
+    heading("Lịch tài chính", "Ghi lại ngày cần thanh toán, ngày nhận tiền, ngày nộp thuế và các mốc quan trọng.")
     with st.form("calendar_form",clear_on_submit=True):
         title = st.text_input("Tên sự kiện",placeholder="Thanh toán tiền thuê nhà")
         due = st.date_input("Ngày đến hạn",value=date.today()+timedelta(days=7))
@@ -1207,7 +1287,7 @@ elif page == "📅 Financial Calendar":
 # SAVING CHALLENGE
 # =========================================================
 elif page == "🏆 Saving Challenge":
-    heading("Saving Challenge", "Tạo thử thách tiết kiệm và ghi nhận tiến độ mỗi ngày hoặc mỗi tuần.")
+    heading("Thử thách tiết kiệm", "Đặt một mục tiêu tiết kiệm trong khoảng thời gian cụ thể và cập nhật số tiền đã dành dụm.")
     with st.form("challenge_form",clear_on_submit=True):
         title = st.text_input("Tên thử thách",placeholder="Tiết kiệm 5 triệu trong 30 ngày")
         target = st.number_input("Mục tiêu tiết kiệm (VNĐ)",min_value=0.0,step=100000.0)
@@ -1246,8 +1326,8 @@ elif page == "🏆 Saving Challenge":
 # AI FINANCIAL ASSISTANT - RULE-BASED, NO API CLAIM
 # =========================================================
 elif page == "🤖 AI Financial Assistant":
-    heading("AI Financial Assistant", "Phân tích dựa trên hồ sơ cá nhân, thu nhập, nghĩa vụ tài chính và lịch sử giao dịch của chính tài khoản đang đăng nhập.")
-    st.info("Trợ lý hiện dùng mô hình phân tích theo quy tắc, không phải AI tạo sinh. Kết quả sẽ cá nhân hóa theo hồ sơ và dữ liệu bạn cung cấp.")
+    heading("Phân tích tình hình tài chính", "Sử dụng thông tin hồ sơ và các giao dịch bạn đã nhập để tính toán một số chỉ số và đưa ra gợi ý cơ bản.")
+    st.info("Cách hoạt động: hệ thống áp dụng công thức và ngưỡng phân tích đã lập trình sẵn trên dữ liệu của bạn. Đây là phân tích theo quy tắc, không phải chatbot AI tạo sinh.")
     try:
         profile_rows = db_select("profiles", filters=[("eq",("user_id",uid))], limit=1)
         profile = profile_rows[0] if profile_rows else {}
@@ -1396,7 +1476,7 @@ elif page == "🤖 AI Financial Assistant":
                         st.write(f"**{item.get('title', '')}:** {item.get('detail', '')}")
         else:
             st.caption("Bạn chưa lưu bản phân tích nào.")
-        st.caption("Đây là ước tính từ dữ liệu bạn khai báo và giao dịch đã nhập, không phải tư vấn đầu tư, thuế hoặc tín dụng chuyên nghiệp.")
+        st.caption("Đây là kết quả tính toán tham khảo từ dữ liệu bạn khai báo và giao dịch đã nhập; không thay thế tư vấn đầu tư, thuế hoặc tín dụng chuyên nghiệp.")
     except Exception as e:
         notify_error("Không phân tích được hồ sơ tài chính",e)
 
@@ -1404,11 +1484,12 @@ elif page == "🤖 AI Financial Assistant":
 # ORIGINAL 7 FINANCIAL TOOLS
 # =========================================================
 elif page == "— 7 CÔNG CỤ TÀI CHÍNH —":
-    heading("7 công cụ tài chính nền tảng", "Các công cụ tính toán dành cho Freelancer, Creator, cặp đôi và gia đình trẻ.")
-    st.info("Chọn một công cụ bên dưới thanh điều hướng để bắt đầu sử dụng.")
+    heading("7 công cụ tính toán tài chính", "Nhập các thông tin cần thiết để nhận kết quả tham khảo. Bạn có thể lưu kết quả vào lịch sử tài khoản.")
+    st.info("Chọn nhóm **Phân tích và tính toán** ở menu bên trái, sau đó chọn một trong bảy công cụ. Mỗi công cụ có phần giải thích đầu trang để bạn biết cần nhập gì và đọc kết quả như thế nào.")
 
 elif page == "⏱️ Rate Calculator":
-    heading("Rate Calculator", "Tính mức giá tối thiểu cho công việc Freelancer.")
+    heading("Tính giá dịch vụ Freelancer", "Ước tính mức giá theo giờ và báo giá dự án dựa trên thu nhập mong muốn, chi phí và thời gian làm việc.")
+    st.info("Cách hiểu: hệ thống ước tính doanh thu cần có để đạt thu nhập mong muốn sau chi phí và thuế, sau đó chia cho số giờ có thể tính phí.")
     c1,c2 = st.columns(2)
     with c1:
         target = st.number_input("Thu nhập mong muốn/tháng (VNĐ)",min_value=0.0,value=25000000.0,step=500000.0)
@@ -1426,7 +1507,7 @@ elif page == "⏱️ Rate Calculator":
     extra = st.slider("Dự phòng phát sinh (%)",0,100,15)
     suggested_quote = hourly*proj_hours*(1+extra/100)
     st.metric("Báo giá đề xuất",money(suggested_quote))
-    if st.button("Lưu kết quả Rate Calculator", key="save_rate_tool"):
+    if st.button("Lưu kết quả tính giá", key="save_rate_tool"):
         try:
             save_tool_record("rate_calculator","Tính giá Freelancer",{
                 "target_income":target,"fixed_cost":fixed,"tax_rate":tax,
@@ -1438,7 +1519,8 @@ elif page == "⏱️ Rate Calculator":
         except Exception as e: notify_error("Không lưu được",e)
 
 elif page == "🧾 Thuế TNCN Freelancer":
-    heading("Dự trù thuế TNCN Freelancer","Mô hình tham khảo; hãy xác minh quy định áp dụng cho trường hợp thực tế.")
+    heading("Ước tính thuế thu nhập cá nhân", "Nhập doanh thu và các giả định của bạn để ước tính số thuế. Kết quả chỉ dùng để tham khảo.")
+    st.info("Cách hiểu: nhập doanh thu, khoản giảm trừ, bảo hiểm và thuế suất giả định. Công cụ tính thu nhập tính thuế rồi ước tính số thuế tương ứng; cần đối chiếu quy định hiện hành cho trường hợp thực tế.")
     st.warning("Giả định khấu trừ tại nguồn theo ngưỡng và tỷ lệ do bạn nhập; không thay thế quyết toán thuế.")
     contracts = st.data_editor(pd.DataFrame([
         {"Hợp đồng":"Dự án A","Doanh thu":12000000,"Ngưỡng khấu trừ":2000000,"Tỷ lệ (%)":10},
@@ -1475,7 +1557,8 @@ elif page == "🧾 Thuế TNCN Freelancer":
         except Exception as e: notify_error("Không lưu được",e)
 
 elif page == "🫙 Chia dòng tiền":
-    heading("Income Split","Chia khoản thu thành các quỹ tài chính.")
+    heading("Phân bổ khoản thu nhập", "Chia số tiền vừa nhận thành các quỹ như sinh hoạt, thuế, tiết kiệm và tái đầu tư.")
+    st.info("Cách dùng: nhập số tiền vừa nhận, chọn chia theo tỷ lệ phần trăm hoặc số tiền cụ thể. Tổng phần đã phân bổ không nên vượt quá khoản tiền nhận được.")
     income=st.number_input("Khoản tiền vừa nhận (VNĐ)",min_value=0.0,value=35000000.0,step=500000.0)
     labels=["Quỹ thuế","Quỹ tháng thấp","Sinh hoạt","Tái đầu tư","Tiết kiệm"]
     mode=st.radio("Phân bổ theo",["Tỷ lệ (%)","Số tiền"],horizontal=True)
@@ -1504,10 +1587,11 @@ elif page == "🫙 Chia dòng tiền":
         except Exception as e: notify_error("Không lưu được",e)
 
 elif page == "📄 Báo giá & Invoice":
-    heading("Quote & Invoice","Tạo và xem trước báo giá trực tiếp trong ứng dụng.")
+    heading("Lập báo giá cho khách hàng", "Nhập hạng mục, số lượng và đơn giá để tính tổng tiền cần báo cho khách hàng.")
+    st.info("Cách dùng: điền thông tin người bán và khách hàng, cập nhật từng hạng mục. Hệ thống tính thành tiền, VAT và tổng thanh toán.")
     a,b=st.columns(2)
     with a:
-        provider=st.text_input("Freelancer / Studio","Your Studio")
+        provider=st.text_input("Tên cá nhân / đơn vị cung cấp dịch vụ","Tên studio của bạn")
         customer=st.text_input("Khách hàng")
         contact=st.text_input("Thông tin liên hệ")
     with b:
@@ -1537,7 +1621,8 @@ elif page == "📄 Báo giá & Invoice":
         except Exception as e: notify_error("Không lưu được báo giá",e)
 
 elif page == "⚖️ Fair Split Calculator":
-    heading("Fair Split Calculator","Chia chi phí chung theo tỷ lệ thu nhập.")
+    heading("Chia chi phí theo thu nhập", "Tính phần đóng góp của mỗi người dựa trên tỷ trọng thu nhập của từng người.")
+    st.info("Nguyên tắc: người có thu nhập chiếm tỷ lệ cao hơn sẽ đóng góp tỷ lệ chi phí chung cao hơn. Ví dụ thu nhập A chiếm 2/3 tổng thu nhập thì A chịu 2/3 khoản chi.")
     a,b=st.columns(2)
     with a:
         name_a=st.text_input("Người A","Người A"); inc_a=st.number_input("Thu nhập A",min_value=0.0,value=20000000.0,step=500000.0)
@@ -1566,7 +1651,8 @@ elif page == "⚖️ Fair Split Calculator":
         except Exception as e: notify_error("Không lưu được",e)
 
 elif page == "🎯 Wedding / Baby Budget":
-    heading("Wedding / Baby Budget","Dự trù ngân sách cho đám cưới hoặc sinh con.")
+    heading("Dự trù ngân sách cưới hoặc sinh con", "Liệt kê các khoản dự kiến, cộng thêm phần dự phòng và xem tổng ngân sách cần chuẩn bị.")
+    st.info("Cách dùng: chọn kế hoạch, sửa các khoản chi theo dự kiến thực tế và đặt tỷ lệ dự phòng. Kết quả là ngân sách tham khảo cần chuẩn bị.")
     plan=st.radio("Kế hoạch",["Đám cưới","Sinh con"],horizontal=True)
     if plan=="Đám cưới":
         defaults=[("Nhà hàng",50000000),("Bàn phát sinh",8000000),("Trang phục",12000000),("Ảnh và video",10000000),("Trang trí",12000000),("Thiệp và quà",5000000),("Lễ gia tiên",10000000),("Dự phòng",15000000)]
@@ -1588,7 +1674,8 @@ elif page == "🎯 Wedding / Baby Budget":
         except Exception as e: notify_error("Không lưu được",e)
 
 elif page == "🌱 Goal Savings Calculator":
-    heading("Goal Savings Calculator","Tính số tiền cần góp hàng tháng cho mục tiêu chung.")
+    heading("Tính số tiền tiết kiệm mỗi tháng", "Tính khoản cần dành ra hàng tháng để đạt mục tiêu trong thời gian bạn lựa chọn.")
+    st.info("Cách tính: lấy số tiền mục tiêu trừ số tiền đã có, sau đó ước tính khoản góp đều mỗi tháng theo thời gian và lãi suất giả định.")
     a,b=st.columns(2)
     with a:
         goal=st.number_input("Số tiền mục tiêu",min_value=0.0,value=500000000.0,step=5000000.0)
@@ -1616,7 +1703,7 @@ elif page == "🌱 Goal Savings Calculator":
 # PROFILE
 # =========================================================
 elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài chính cá nhân":
-    heading("Hồ sơ tài chính cá nhân", "Cung cấp thông tin thực tế để hệ thống tính toán và đưa ra nhận định riêng cho tài khoản của bạn.")
+    heading("Hồ sơ tài chính cá nhân", "Cập nhật thu nhập, chi phí, khoản nợ và mục tiêu để phần phân tích có dữ liệu phù hợp hơn.")
     profile_rows=db_select("profiles",filters=[("eq",("user_id",uid))],limit=1)
     profile=profile_rows[0] if profile_rows else {}
     with st.form("profile_form"):
@@ -1694,7 +1781,7 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
     if profile.get("avatar_path"):
         image_preview(profile["avatar_path"],150)
     st.caption(f"Email đăng nhập: {st.session_state.user_email}")
-    st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho tài khoản của bạn; không được chia sẻ tự động với thành viên Couple Finance.")
+    st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho tài khoản của bạn; không được chia sẻ tự động với thành viên không gian gia đình.")
 
 st.divider()
-st.caption("FINANCELIFE 3.0 • Turso Cloud / Local SQLite • Email Authentication • Personal Finance")
+st.caption("FINANCELIFE • Ứng dụng quản lý tài chính cá nhân • Streamlit + Turso Cloud")
