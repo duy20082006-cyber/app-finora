@@ -1130,54 +1130,101 @@ html, body, [data-testid="stAppViewContainer"], .stApp {
 
 
 /* =========================================================
-   FINANCELIFE 3.2 — V2: FIX WHITE CODE + DATE CONTROLS
-   plus visible-but-calm animated financial background.
+   FINANCELIFE 3.2 — V9 GLOBAL BACKGROUND: NEO FUTURE D
+   Aurora + glass-orbit network + financial pulse line.
+   Balanced motion; decorative layers never intercept clicks.
    ========================================================= */
-
-/* The app's main background now has a slow moving gradient. */
 .stApp {
+  position:relative !important;
+  isolation:isolate !important;
+  overflow-x:hidden !important;
   background:
-    radial-gradient(ellipse at 12% 18%, rgba(44,103,190,.34), transparent 36%),
-    radial-gradient(ellipse at 88% 12%, rgba(0,166,177,.24), transparent 32%),
-    radial-gradient(ellipse at 58% 92%, rgba(94,69,183,.20), transparent 38%),
-    linear-gradient(125deg,#071326,#101d3b,#082334,#101a38) !important;
-  background-size: 160% 160% !important;
-  animation: flFinanceBackground 32s ease-in-out infinite alternate !important;
+    radial-gradient(ellipse at 8% 12%, rgba(56,104,202,.34), transparent 38%),
+    radial-gradient(ellipse at 91% 15%, rgba(0,184,190,.25), transparent 34%),
+    radial-gradient(ellipse at 55% 94%, rgba(119,76,213,.23), transparent 40%),
+    linear-gradient(128deg,#071326 0%,#0b1b38 35%,#082b3b 68%,#111735 100%) !important;
+  background-size:160% 160% !important;
+  animation:flNeoAurora 34s ease-in-out infinite alternate !important;
 }
-@keyframes flFinanceBackground {
-  0% { background-position: 0% 0%; }
-  50% { background-position: 70% 35%; }
-  100% { background-position: 100% 100%; }
+@keyframes flNeoAurora {
+  0% { background-position:0% 0%; }
+  50% { background-position:65% 38%; }
+  100% { background-position:100% 100%; }
 }
-
-/* Floating soft glow particles / data lights. */
+/* Layer 1: fine data particles, diagonal glass grid and connected nodes. */
 .stApp::before {
+  content:"";
+  position:fixed;
+  inset:-8%;
+  z-index:0;
+  pointer-events:none;
+  opacity:.34;
+  background-image:
+    radial-gradient(circle at 12% 18%,rgba(105,226,255,.92) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 76% 24%,rgba(176,151,255,.78) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 44% 74%,rgba(105,226,255,.78) 0 1.3px,transparent 3px),
+    radial-gradient(circle at 88% 82%,rgba(239,199,124,.68) 0 1.2px,transparent 3px),
+    repeating-linear-gradient(118deg,transparent 0 82px,rgba(131,190,255,.045) 83px 84px),
+    linear-gradient(32deg,transparent 0 49.8%,rgba(83,195,229,.055) 50%,transparent 50.2% 100%);
+  background-size:430px 390px,560px 480px,500px 460px,620px 540px,auto,100% 100%;
+  animation:flNetworkDrift 42s linear infinite;
+}
+@keyframes flNetworkDrift {
+  0% { background-position:0 0,0 0,0 0,0 0,0 0,0 0; transform:translate3d(0,0,0); }
+  100% { background-position:110px -75px,-90px 80px,65px 105px,-70px -55px,0 0,0 0; transform:translate3d(0,-5px,0); }
+}
+/* Layer 2: blurred aurora ribbons, orbit rings and a subtle market pulse. */
+.stApp::after {
   content:"";
   position:fixed;
   inset:0;
   z-index:0;
   pointer-events:none;
-  opacity:.42;
+  opacity:.25;
   background-image:
-    radial-gradient(circle at 12% 22%, rgba(95,218,255,.78) 0 1.5px, transparent 3px),
-    radial-gradient(circle at 76% 18%, rgba(245,202,126,.68) 0 1.4px, transparent 3px),
-    radial-gradient(circle at 54% 72%, rgba(95,218,255,.62) 0 1.4px, transparent 3px),
-    radial-gradient(circle at 88% 83%, rgba(142,124,255,.65) 0 1.7px, transparent 3.2px),
-    radial-gradient(circle at 32% 86%, rgba(245,202,126,.55) 0 1.2px, transparent 2.8px);
-  background-size:100% 100%;
-  animation: flFinancialParticles 22s ease-in-out infinite alternate;
+    radial-gradient(ellipse at 18% 38%,rgba(36,150,255,.22),transparent 34%),
+    radial-gradient(ellipse at 82% 58%,rgba(0,210,190,.18),transparent 32%),
+    radial-gradient(circle at 82% 16%,transparent 0 92px,rgba(105,220,255,.13) 93px 94px,transparent 95px 122px,rgba(105,220,255,.07) 123px 124px,transparent 125px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='420' viewBox='0 0 1200 420'%3E%3Cpath d='M0 300 L120 270 L210 288 L310 220 L410 245 L510 176 L610 198 L710 130 L810 158 L910 92 L1010 116 L1200 42' fill='none' stroke='%2375e8ee' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' stroke-dasharray='9 13' opacity='.42'/%3E%3Cpath d='M0 300 L120 270 L210 288 L310 220 L410 245 L510 176 L610 198 L710 130 L810 158 L910 92 L1010 116 L1200 42' fill='none' stroke='%2385a9ff' stroke-width='13' stroke-linecap='round' opacity='.07'/%3E%3C/svg%3E");
+  background-repeat:no-repeat,no-repeat,no-repeat,repeat-x;
+  background-size:100% 100%,100% 100%,520px 520px,900px 315px;
+  background-position:center,center,right -95px top -120px,left 0 bottom 3%;
+  animation:flFinancePulse 27s ease-in-out infinite alternate;
 }
-@keyframes flFinancialParticles {
-  0% { transform:translate3d(0,0,0); opacity:.22; }
-  50% { transform:translate3d(0,-12px,0); opacity:.48; }
-  100% { transform:translate3d(0,8px,0); opacity:.30; }
+@keyframes flFinancePulse {
+  0% { background-position:center,center,right -115px top -130px,left -30px bottom 3%; opacity:.17; }
+  50% { opacity:.29; }
+  100% { background-position:center,center,right -55px top -90px,left -180px bottom 5%; opacity:.23; }
 }
-/* Keep app content above the decorative background layer. */
-.stApp > header, .stApp > section,
-[data-testid="stSidebar"], [data-testid="stMain"],
-[data-testid="stAppViewContainer"] > .main {
+/* Content always sits above the animated decoration. */
+.stApp > header,
+[data-testid="stAppViewContainer"] > .main,
+[data-testid="stMain"],
+[data-testid="stSidebar"] {
   position:relative;
   z-index:1;
+}
+/* Restrained glass-card hover gives feedback without moving whole layouts. */
+.stApp [data-testid="stMetric"],
+.stApp [data-testid="stForm"],
+.stApp .neon-card {
+  transition:border-color .22s ease,box-shadow .22s ease,background-color .22s ease;
+}
+.stApp [data-testid="stMetric"]:hover,
+.stApp .neon-card:hover {
+  border-color:rgba(105,220,255,.58) !important;
+  box-shadow:0 12px 32px rgba(0,0,0,.22),0 0 20px rgba(65,190,255,.10) !important;
+}
+@media (max-width:760px) {
+  .stApp::before { opacity:.20; animation-duration:58s; }
+  .stApp::after { opacity:.13; background-size:100% 100%,100% 100%,360px 360px,620px 220px; }
+  .stApp { animation-duration:48s !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .stApp,.stApp::before,.stApp::after {
+    animation:none !important;
+    transition:none !important;
+  }
 }
 
 /* Explicit code display for the profile access code: no Streamlit code-block theme. */
@@ -2020,6 +2067,54 @@ html body .stApp [data-testid="stExpander"] details > div {
   html body .stApp, html body .stApp::before, html body .stApp::after,
   html body .stApp * { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 }
+
+/* V9 FINAL CASCADE — selected Neo Future D theme wins over legacy CSS layers. */
+html body .stApp {
+  position:relative !important; isolation:isolate !important; overflow-x:hidden !important;
+  background:
+    radial-gradient(ellipse at 8% 12%, rgba(56,104,202,.34), transparent 38%),
+    radial-gradient(ellipse at 91% 15%, rgba(0,184,190,.25), transparent 34%),
+    radial-gradient(ellipse at 55% 94%, rgba(119,76,213,.23), transparent 40%),
+    linear-gradient(128deg,#071326 0%,#0b1b38 35%,#082b3b 68%,#111735 100%) !important;
+  background-size:160% 160% !important;
+  animation:flNeoAurora 34s ease-in-out infinite alternate !important;
+}
+@keyframes flNeoAurora {0%{background-position:0% 0%}50%{background-position:65% 38%}100%{background-position:100% 100%}}
+html body .stApp::before {
+  content:"" !important; position:fixed !important; inset:-8% !important; z-index:0 !important;
+  pointer-events:none !important; opacity:.34 !important;
+  background-image:
+    radial-gradient(circle at 12% 18%,rgba(105,226,255,.92) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 76% 24%,rgba(176,151,255,.78) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 44% 74%,rgba(105,226,255,.78) 0 1.3px,transparent 3px),
+    radial-gradient(circle at 88% 82%,rgba(239,199,124,.68) 0 1.2px,transparent 3px),
+    repeating-linear-gradient(118deg,transparent 0 82px,rgba(131,190,255,.045) 83px 84px),
+    linear-gradient(32deg,transparent 0 49.8%,rgba(83,195,229,.055) 50%,transparent 50.2% 100%) !important;
+  background-size:430px 390px,560px 480px,500px 460px,620px 540px,auto,100% 100% !important;
+  animation:flNetworkDrift 42s linear infinite !important;
+}
+@keyframes flNetworkDrift {0%{background-position:0 0,0 0,0 0,0 0,0 0,0 0}100%{background-position:110px -75px,-90px 80px,65px 105px,-70px -55px,0 0,0 0}}
+html body .stApp::after {
+  content:"" !important; position:fixed !important; inset:0 !important; z-index:0 !important;
+  pointer-events:none !important; opacity:.25 !important;
+  background-image:
+    radial-gradient(ellipse at 18% 38%,rgba(36,150,255,.22),transparent 34%),
+    radial-gradient(ellipse at 82% 58%,rgba(0,210,190,.18),transparent 32%),
+    radial-gradient(circle at 82% 16%,transparent 0 92px,rgba(105,220,255,.13) 93px 94px,transparent 95px 122px,rgba(105,220,255,.07) 123px 124px,transparent 125px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='420' viewBox='0 0 1200 420'%3E%3Cpath d='M0 300 L120 270 L210 288 L310 220 L410 245 L510 176 L610 198 L710 130 L810 158 L910 92 L1010 116 L1200 42' fill='none' stroke='%2375e8ee' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' stroke-dasharray='9 13' opacity='.42'/%3E%3Cpath d='M0 300 L120 270 L210 288 L310 220 L410 245 L510 176 L610 198 L710 130 L810 158 L910 92 L1010 116 L1200 42' fill='none' stroke='%2385a9ff' stroke-width='13' stroke-linecap='round' opacity='.07'/%3E%3C/svg%3E");
+  background-repeat:no-repeat,no-repeat,no-repeat,repeat-x !important;
+  background-size:100% 100%,100% 100%,520px 520px,900px 315px !important;
+  background-position:center,center,right -95px top -120px,left 0 bottom 3% !important;
+  animation:flFinancePulse 27s ease-in-out infinite alternate !important;
+}
+@keyframes flFinancePulse {0%{background-position:center,center,right -115px top -130px,left -30px bottom 3%;opacity:.17}50%{opacity:.29}100%{background-position:center,center,right -55px top -90px,left -180px bottom 5%;opacity:.23}}
+html body [data-testid="stAppViewContainer"] > .main, html body [data-testid="stMain"],
+html body [data-testid="stSidebar"], html body [data-testid="stHeader"] {position:relative !important;z-index:1 !important}
+html body .stApp [data-testid="stMetric"], html body .stApp .neon-card {transition:border-color .22s ease,box-shadow .22s ease !important}
+html body .stApp [data-testid="stMetric"]:hover, html body .stApp .neon-card:hover {border-color:rgba(105,220,255,.58) !important;box-shadow:0 12px 32px rgba(0,0,0,.22),0 0 20px rgba(65,190,255,.10) !important}
+@media(max-width:760px){html body .stApp::before{opacity:.20 !important;animation-duration:58s !important}html body .stApp::after{opacity:.13 !important;background-size:100% 100%,100% 100%,360px 360px,620px 220px !important}html body .stApp{animation-duration:48s !important}}
+@media(prefers-reduced-motion:reduce){html body .stApp,html body .stApp::before,html body .stApp::after{animation:none !important;transition:none !important}html body .stApp *{transition:none !important}}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -3788,17 +3883,43 @@ elif page == "📊 Ngân sách cá nhân":
         if profile_income > 0 and suggested_fixed + suggested_flexible + profile_family_support > profile_income:
             st.warning("Tổng chi phí cố định và ngân sách linh hoạt trong hồ sơ đang cao hơn thu nhập bình quân. Hãy điều chỉnh hai mức này hoặc giảm ngân sách từng danh mục trước khi lưu.")
 
-        default_budget = pd.DataFrame([
-            {"Danh mục": cat, "Ngân sách dự kiến (VNĐ)": round(safe_float(default_map.get(cat)), 0)}
+        st.markdown("#### 1. Kiểm tra ngân sách gợi ý")
+        st.caption("Bạn không cần nhập lại thu nhập. Điều chỉnh trực tiếp từng hạn mức bên dưới; các mục được chia thành hai cột để dễ quan sát.")
+        budget_mode = "saved" if old_rows else "suggested"
+        edited_budget_values = {}
+        # Native controls replace the embedded white Glide grid while keeping
+        # every amount editable and preserving the existing save calculation.
+        for row_start in range(0, len(categories), 2):
+            left_cat = categories[row_start]
+            right_cat = categories[row_start + 1] if row_start + 1 < len(categories) else None
+            left_col, right_col = st.columns(2, gap="medium")
+            with left_col:
+                with st.container(border=True):
+                    st.markdown(f"<div class='fl-budget-category'>{html.escape(str(left_cat))}</div>", unsafe_allow_html=True)
+                    left_key = re.sub(r"[^a-zA-Z0-9_]+", "_", str(left_cat)).strip("_").lower()
+                    edited_budget_values[left_cat] = st.number_input(
+                        "Ngân sách dự kiến (VNĐ)", min_value=0.0,
+                        value=float(max(0, safe_float(default_map.get(left_cat)))),
+                        step=100000.0, format="%.0f",
+                        key=f"budget_input_{budget_month}_{profile_updated_key}_{budget_mode}_{left_key}",
+                        label_visibility="collapsed",
+                    )
+            if right_cat is not None:
+                with right_col:
+                    with st.container(border=True):
+                        st.markdown(f"<div class='fl-budget-category'>{html.escape(str(right_cat))}</div>", unsafe_allow_html=True)
+                        right_key = re.sub(r"[^a-zA-Z0-9_]+", "_", str(right_cat)).strip("_").lower()
+                        edited_budget_values[right_cat] = st.number_input(
+                            "Ngân sách dự kiến (VNĐ)", min_value=0.0,
+                            value=float(max(0, safe_float(default_map.get(right_cat)))),
+                            step=100000.0, format="%.0f",
+                            key=f"budget_input_{budget_month}_{profile_updated_key}_{budget_mode}_{right_key}",
+                            label_visibility="collapsed",
+                        )
+        editor = pd.DataFrame([
+            {"Danh mục": cat, "Ngân sách dự kiến (VNĐ)": max(0.0, safe_float(edited_budget_values.get(cat)))}
             for cat in categories
         ])
-        st.markdown("#### 1. Kiểm tra ngân sách gợi ý")
-        st.caption("Bạn không cần nhập lại thu nhập. Chỉ điều chỉnh mức chi theo từng danh mục nếu gợi ý chưa phù hợp.")
-        editor_key = f"budget_editor_{budget_month}_{profile_updated_key}_{'saved' if old_rows else 'suggested'}"
-        editor = st.data_editor(default_budget, num_rows="fixed", use_container_width=True, key=editor_key, column_config={
-            "Danh mục": st.column_config.TextColumn("Danh mục", disabled=True),
-            "Ngân sách dự kiến (VNĐ)": st.column_config.NumberColumn("Ngân sách dự kiến (VNĐ)", min_value=0, step=100000, format="%d"),
-        })
         editor["Ngân sách dự kiến (VNĐ)"] = pd.to_numeric(editor["Ngân sách dự kiến (VNĐ)"], errors="coerce").fillna(0).clip(lower=0)
         total_budget_input = float(editor["Ngân sách dự kiến (VNĐ)"].sum())
         st.metric("Tổng hạn mức chi tiêu dự kiến", money(total_budget_input))
@@ -5167,3 +5288,26 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
 
 st.divider()
 st.caption("FINANCELIFE • Quản lý tài chính cá nhân • Streamlit + Turso Cloud (khi đã cấu hình Secrets)")
+
+st.markdown("""
+<style>
+/* V10 — coherent dark budget cards and native inputs. */
+html body .stApp .fl-budget-category {
+  color:#F3F8FF !important; font-size:.96rem !important; font-weight:700 !important;
+  letter-spacing:.01em !important; margin:0 0 .55rem 0 !important;
+}
+html body .stApp [data-testid="stVerticalBlockBorderWrapper"]:has(.fl-budget-category) {
+  background:linear-gradient(145deg,rgba(20,39,70,.94),rgba(12,27,51,.96)) !important;
+  border:1px solid rgba(92,139,197,.55) !important; border-radius:14px !important;
+}
+html body .stApp [data-testid="stNumberInput"] input {
+  background:#0D1B34 !important; color:#F4F8FF !important;
+  -webkit-text-fill-color:#F4F8FF !important; border:1px solid #49658F !important;
+}
+html body .stApp [data-testid="stNumberInput"] button {
+  background:#1B345B !important; color:#EAF4FF !important; border-color:#49658F !important;
+}
+@media (max-width:700px) { html body .stApp .fl-budget-category {font-size:.9rem !important;} }
+
+</style>
+""", unsafe_allow_html=True)
