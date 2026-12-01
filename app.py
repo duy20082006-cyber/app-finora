@@ -243,6 +243,13 @@ st.plotly_chart = _fl_plotly_chart
 st.dataframe = _fl_dataframe
 st.table = _fl_table
 
+# Keep editable grids editable, but force Streamlit's native dark grid theme.
+_FL_ORIGINAL_DATA_EDITOR = st.data_editor
+def _fl_data_editor(data=None, *args, **kwargs):
+    kwargs.setdefault("theme", "dark")
+    return _FL_ORIGINAL_DATA_EDITOR(data, *args, **kwargs)
+st.data_editor = _fl_data_editor
+
 
 st.markdown("""
 <style>
@@ -5318,99 +5325,191 @@ html body .stApp [data-testid="stNumberInput"] button {
 
 st.markdown("""
 <style>
+/* V13 BACKDROP: fixed decorative canvas sits behind every app element */
 html, body, #root, [data-testid="stAppViewContainer"] {
   min-height:100% !important;
-  background:transparent !important;
+  background:#081326 !important;
 }
 html body .stApp {
   min-height:100vh !important;
-  background:transparent !important;
   position:relative !important;
   isolation:isolate !important;
   overflow-x:hidden !important;
-}
-html body [data-testid="stAppViewContainer"] {
-  position:relative !important;
-  isolation:isolate !important;
-  overflow:clip !important;
   background:
-    radial-gradient(ellipse at 12% 14%, rgba(46,111,221,.30), transparent 38%),
-    radial-gradient(ellipse at 88% 17%, rgba(0,190,202,.22), transparent 35%),
-    radial-gradient(ellipse at 58% 88%, rgba(128,83,226,.20), transparent 40%),
-    linear-gradient(128deg,#071326 0%,#0b1b38 38%,#092638 70%,#111735 100%) !important;
-  background-size:200% 200% !important;
-  animation:flViewportAurora 30s ease-in-out infinite alternate !important;
+    radial-gradient(ellipse at 10% 10%,rgba(32,91,174,.25),transparent 42%),
+    radial-gradient(ellipse at 90% 18%,rgba(0,150,170,.18),transparent 38%),
+    linear-gradient(135deg,#081326 0%,#0A1931 48%,#09182B 100%) !important;
 }
-@keyframes flViewportAurora {
-  0% { background-position:0% 20%; }
-  50% { background-position:60% 70%; }
-  100% { background-position:100% 15%; }
-}
-html body [data-testid="stAppViewContainer"]::before {
+/* Put all motion on the app canvas, not on the scrolling content. */
+html body .stApp::before {
   content:"" !important;
   position:fixed !important;
   inset:0 !important;
-  z-index:0 !important;
+  z-index:-1 !important;
   pointer-events:none !important;
-  opacity:.40 !important;
-  background-image:
-    radial-gradient(circle at 12% 18%,rgba(105,226,255,.95) 0 1.5px,transparent 3px),
-    radial-gradient(circle at 76% 24%,rgba(176,151,255,.84) 0 1.5px,transparent 3px),
-    radial-gradient(circle at 44% 74%,rgba(105,226,255,.78) 0 1.4px,transparent 3px),
-    radial-gradient(circle at 88% 82%,rgba(239,199,124,.62) 0 1.2px,transparent 3px),
-    repeating-linear-gradient(118deg,transparent 0 94px,rgba(131,190,255,.05) 95px 96px);
-  background-size:430px 390px,560px 480px,500px 460px,620px 540px,auto;
-  animation:flViewportParticles 38s linear infinite !important;
+  opacity:.72 !important;
+  background:
+    radial-gradient(circle at 8% 18%,rgba(98,220,255,.95) 0 1.8px,transparent 3.8px),
+    radial-gradient(circle at 24% 72%,rgba(111,156,255,.85) 0 1.5px,transparent 3.6px),
+    radial-gradient(circle at 48% 32%,rgba(0,224,211,.78) 0 1.8px,transparent 3.8px),
+    radial-gradient(circle at 72% 78%,rgba(184,139,255,.8) 0 1.7px,transparent 3.6px),
+    radial-gradient(circle at 91% 24%,rgba(245,199,111,.72) 0 1.5px,transparent 3.5px),
+    repeating-linear-gradient(118deg,transparent 0 118px,rgba(112,181,255,.055) 119px 120px),
+    linear-gradient(115deg,transparent 0 42%,rgba(0,205,221,.055) 50%,transparent 58%);
+  background-size:460px 420px,560px 520px,520px 460px,620px 540px,680px 500px,auto,220% 100%;
+  animation:flV13Particles 24s linear infinite,flV13Aurora 28s ease-in-out infinite alternate !important;
 }
-@keyframes flViewportParticles {
-  from { background-position:0 0,0 0,0 0,0 0,0 0; }
-  to { background-position:150px -100px,-110px 145px,90px 130px,120px -90px,0 0; }
-}
-/* Ambient glass-like light orbits, separate from particle layer. */
-html body [data-testid="stAppViewContainer"]::after {
+/* Slow glowing financial-network lines and soft light orbs. */
+html body .stApp::after {
   content:"" !important;
   position:fixed !important;
-  inset:-15% !important;
-  z-index:0 !important;
+  inset:-12% !important;
+  z-index:-1 !important;
   pointer-events:none !important;
-  opacity:.28 !important;
+  opacity:.42 !important;
   background:
-    radial-gradient(ellipse at 18% 28%,rgba(54,126,255,.20),transparent 34%),
-    radial-gradient(ellipse at 82% 22%,rgba(0,221,210,.15),transparent 31%),
-    radial-gradient(ellipse at 65% 82%,rgba(135,82,255,.17),transparent 36%),
-    linear-gradient(120deg,transparent 35%,rgba(87,184,255,.04) 50%,transparent 65%);
-  background-size:130% 130%,120% 120%,140% 140%,200% 100%;
-  animation:flViewportOrbit 32s ease-in-out infinite alternate !important;
+    radial-gradient(ellipse at 15% 30%,rgba(44,120,255,.24),transparent 34%),
+    radial-gradient(ellipse at 82% 24%,rgba(0,220,205,.20),transparent 32%),
+    radial-gradient(ellipse at 64% 82%,rgba(142,91,255,.20),transparent 38%),
+    linear-gradient(145deg,transparent 46%,rgba(80,190,255,.10) 49.8%,rgba(80,190,255,.02) 50.2%,transparent 54%),
+    linear-gradient(35deg,transparent 40%,rgba(0,210,220,.08) 49.8%,rgba(0,210,220,.015) 50.2%,transparent 60%);
+  background-size:130% 130%,120% 120%,145% 145%,180% 180%,190% 190%;
+  animation:flV13Network 22s ease-in-out infinite alternate !important;
 }
-@keyframes flViewportOrbit {
-  0% { transform:translate3d(-1%,0,0) scale(1); filter:hue-rotate(0deg); }
+@keyframes flV13Particles {
+  0% { background-position:0 0,0 0,0 0,0 0,0 0,0 0,0% 50%; }
+  50% { background-position:90px -70px,-80px 100px,70px 90px,110px -80px,-60px 70px,0 0,55% 50%; }
+  100% { background-position:180px -140px,-160px 200px,140px 180px,220px -160px,-120px 140px,0 0,100% 50%; }
+}
+@keyframes flV13Aurora {
+  0% { filter:hue-rotate(0deg); }
+  100% { filter:hue-rotate(15deg); }
+}
+@keyframes flV13Network {
+  0% { transform:translate3d(-1%,0,0) scale(1); }
   50% { transform:translate3d(1%,-.7%,0) scale(1.025); }
-  100% { transform:translate3d(-.4%,1%,0) scale(1.015); filter:hue-rotate(12deg); }
+  100% { transform:translate3d(-.5%,1%,0) scale(1.015); }
 }
-/* Main content and sidebar must paint above the background canvas. */
+/* Explicitly keep Streamlit chrome, content, sidebar and widgets above the canvas. */
 html body [data-testid="stHeader"],
 html body [data-testid="stMain"],
 html body [data-testid="stSidebar"],
 html body [data-testid="stBottom"],
-html body [data-testid="stStatusWidget"] {
+html body [data-testid="stStatusWidget"],
+html body [data-testid="stToolbar"] {
   position:relative !important;
-  z-index:2 !important;
+  z-index:1 !important;
+}
+html body [data-testid="stMain"],
+html body [data-testid="stMain"] > div,
+html body [data-testid="stSidebar"],
+html body [data-testid="stSidebar"] > div,
+html body [data-testid="stVerticalBlock"],
+html body [data-testid="stHorizontalBlock"] {
   background-color:transparent !important;
 }
-html body [data-testid="stMain"] > div,
-html body [data-testid="stSidebar"] > div {
-  background:transparent !important;
+/* Give text-bearing panels a stable opaque glass surface, so backdrop never washes text out. */
+html body .stApp [data-testid="stVerticalBlockBorderWrapper"] {
+  background:rgba(15,30,55,.94) !important;
+  border-color:rgba(91,132,190,.62) !important;
 }
 @media (max-width:768px) {
-  html body [data-testid="stAppViewContainer"]::before {opacity:.24 !important; animation-duration:48s !important;}
-  html body [data-testid="stAppViewContainer"]::after {opacity:.17 !important; animation-duration:42s !important;}
+  html body .stApp::before {opacity:.48 !important;animation-duration:38s,40s !important;}
+  html body .stApp::after {opacity:.25 !important;animation-duration:32s !important;}
 }
 @media (prefers-reduced-motion:reduce) {
-  html body [data-testid="stAppViewContainer"],
-  html body [data-testid="stAppViewContainer"]::before,
-  html body [data-testid="stAppViewContainer"]::after {
-    animation:none !important;
-  }
+  html body .stApp::before,html body .stApp::after {animation:none !important;}
 }
 </style>
+""", unsafe_allow_html=True)
+
+st.markdown("""
+
+<style>
+/* V12 — unified editable tables: keep editability, remove white default grid */
+html body .stApp [data-testid="stDataEditor"] {
+  border:1px solid #3A5685 !important;
+  border-radius:13px !important;
+  overflow:hidden !important;
+  background:#101D36 !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.16) !important;
+}
+html body .stApp [data-testid="stDataEditor"] > div,
+html body .stApp [data-testid="stDataEditor"] [role="grid"],
+html body .stApp [data-testid="stDataEditor"] [role="rowgroup"] {
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+}
+html body .stApp [data-testid="stDataEditor"] [role="columnheader"] {
+  background:#1C3154 !important;
+  color:#F4F8FF !important;
+  font-weight:700 !important;
+  border-color:#3A5685 !important;
+}
+html body .stApp [data-testid="stDataEditor"] [role="gridcell"] {
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+  border-color:rgba(91,119,163,.30) !important;
+}
+html body .stApp [data-testid="stDataEditor"] [role="row"]:nth-child(even) [role="gridcell"] {
+  background:#172A49 !important;
+}
+html body .stApp [data-testid="stDataEditor"] [role="gridcell"]:focus,
+html body .stApp [data-testid="stDataEditor"] [role="gridcell"]:focus-within {
+  outline:2px solid #65BFFF !important;
+  outline-offset:-2px !important;
+}
+html body .stApp [data-testid="stDataEditor"] input,
+html body .stApp [data-testid="stDataEditor"] textarea,
+html body .stApp [data-testid="stDataEditor"] [contenteditable="true"] {
+  color:#F4F8FF !important;
+  caret-color:#65DFFF !important;
+  background:#142442 !important;
+}
+html body .stApp [data-testid="stDataEditor"] svg {
+  color:#BFD5F4 !important;
+  fill:currentColor !important;
+}
+html body .stApp .fl-table-scroll {
+  width:100% !important;
+  overflow-x:auto !important;
+  border:1px solid #3A5685 !important;
+  border-radius:13px !important;
+  background:#101D36 !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.14) !important;
+}
+html body .stApp table.fl-data-table,
+html body .stApp .fl-table-scroll table {
+  width:100% !important;
+  min-width:520px !important;
+  border-collapse:separate !important;
+  border-spacing:0 !important;
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+}
+html body .stApp .fl-table-scroll thead th {
+  background:#1C3154 !important;
+  color:#F4F8FF !important;
+  border-bottom:1px solid #3A5685 !important;
+  padding:12px 14px !important;
+  font-weight:700 !important;
+}
+html body .stApp .fl-table-scroll tbody td,
+html body .stApp .fl-table-scroll tbody th {
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+  border-bottom:1px solid rgba(91,119,163,.30) !important;
+  padding:11px 14px !important;
+}
+html body .stApp .fl-table-scroll tbody tr:nth-child(even) td,
+html body .stApp .fl-table-scroll tbody tr:nth-child(even) th {
+  background:#172A49 !important;
+}
+html body .stApp .fl-table-scroll tbody tr:hover td,
+html body .stApp .fl-table-scroll tbody tr:hover th {
+  background:#24436E !important;
+  color:#FFFFFF !important;
+}
+</style>
+
 """, unsafe_allow_html=True)
