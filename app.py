@@ -2157,6 +2157,18 @@ ALLOWED_TABLES = {
     "debt_accounts", "financial_habits", "habit_logs"
 }
 
+PERSONAL_TABLES = {
+    "profiles", "transactions", "budgets", "goals", "freelancer_clients",
+    "freelancer_projects", "calendar_events", "saving_challenges", "tool_records",
+    "debt_accounts", "financial_habits", "habit_logs"
+}
+
+def require_authenticated_user():
+    uid = st.session_state.get("user_id")
+    if not st.session_state.get("authenticated") or not uid:
+        raise PermissionError("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.")
+    return str(uid)
+
 
 def _read_secret(name, default=None):
     """Read a credential from environment variables or Streamlit Secrets."""
@@ -2288,16 +2300,9 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
         select_sql = ", ".join(f'"{x}"' for x in col_names)
     query = f'SELECT {select_sql} FROM "{table}"'
     clauses, values = [], []
-    current_uid = st.session_state.get("user_id")
-    # Every personal record is filtered by the currently authenticated account.
-    personal_tables = {
-        "profiles", "transactions", "budgets", "goals", "freelancer_clients",
-        "freelancer_projects", "calendar_events", "saving_challenges", "tool_records",
-        "debt_accounts", "financial_habits", "habit_logs"
-    }
-    if current_uid and table in personal_tables:
+    if table in PERSONAL_TABLES:
         clauses.append("user_id = ?")
-        values.append(current_uid)
+        values.append(require_authenticated_user())
     for method, args in (filters or []):
         if method != "eq" or len(args) != 2:
             raise ValueError("Bộ lọc chỉ hỗ trợ phép so sánh bằng.")
@@ -2326,9 +2331,14 @@ def db_insert(table, payload):
     cols = list(payload.keys())
     if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
         raise ValueError("Tên cột không hợp lệ.")
-    current_uid = st.session_state.get("user_id")
-    if table != "users" and "user_id" in payload and current_uid and str(payload["user_id"]) != str(current_uid):
-        raise PermissionError("Không thể tạo dữ liệu cho tài khoản khác.")
+    if table in PERSONAL_TABLES:
+        current_uid = require_authenticated_user()
+        if "user_id" in payload and str(payload["user_id"]) != current_uid:
+            raise PermissionError("Không thể tạo dữ liệu cho tài khoản khác.")
+        payload = dict(payload)
+        payload["user_id"] = current_uid
+    elif table != "users" and "user_id" in payload:
+        raise PermissionError("Không được phép tạo dữ liệu ở bảng này.")
     quoted_cols = ", ".join(f'"{c}"' for c in cols)
     placeholders = ", ".join("?" for _ in cols)
     query = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders}) RETURNING *'
@@ -2347,9 +2357,16 @@ def db_update(table, row_id, payload):
     if table == "users":
         where_sql = "id = ?"
         where_vals = [row_id]
-    else:
+    elif table in PERSONAL_TABLES:
+        current_uid = require_authenticated_user()
+        if "user_id" in payload and str(payload["user_id"]) != current_uid:
+            raise PermissionError("Không thể chuyển dữ liệu sang hồ sơ khác.")
+        payload = dict(payload)
+        payload.pop("user_id", None)
         where_sql = "id = ? AND user_id = ?"
-        where_vals = [row_id, st.session_state.user_id]
+        where_vals = [row_id, current_uid]
+    else:
+        raise PermissionError("Không được phép cập nhật bảng này.")
     query = f'UPDATE "{table}" SET {sets} WHERE {where_sql} RETURNING *'
     vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in payload.values()]
     row = db_execute(query, vals + where_vals, "one")
@@ -2362,9 +2379,11 @@ def db_delete(table, row_id):
     if table == "users":
         where = "id = ?"
         params = [row_id]
-    else:
+    elif table in PERSONAL_TABLES:
         where = "id = ? AND user_id = ?"
-        params = [row_id, st.session_state.user_id]
+        params = [row_id, require_authenticated_user()]
+    else:
+        raise PermissionError("Không được phép xóa dữ liệu ở bảng này.")
     return db_execute(f'DELETE FROM "{table}" WHERE {where}', params)
 
 def money(v):
@@ -2769,6 +2788,27 @@ def generate_local_financial_reply(question, profile, transactions, budgets, goa
 PROFILE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # 32 chars; 16 chars = 80 bits
 
 
+SESSION_TIMEOUT_MINUTES = 30
+
+def clear_login_session():
+    for key in list(st.session_state.keys()):
+        del st.session_state[key]
+
+def start_login_session(user_id):
+    now = datetime.utcnow().isoformat(timespec="seconds")
+    st.session_state.session_user_id = str(user_id)
+    st.session_state.session_started_at = now
+    st.session_state.last_activity_at = now
+
+def login_session_expired():
+    last = st.session_state.get("last_activity_at")
+    if not last:
+        return True
+    try:
+        return datetime.utcnow() - datetime.fromisoformat(str(last)) >= timedelta(minutes=SESSION_TIMEOUT_MINUTES)
+    except (TypeError, ValueError):
+        return True
+
 def generate_profile_code():
     """Create a one-time personal-profile access code (80 bits of randomness)."""
     raw = "".join(secrets.choice(PROFILE_CODE_ALPHABET) for _ in range(16))
@@ -2794,6 +2834,7 @@ def _activate_profile(user, code=None):
     st.session_state.user_id = str(user["id"])
     st.session_state.display_name = (user.get("display_name") or "Người dùng FINANCELIFE").strip()
     st.session_state.authenticated = True
+    start_login_session(user["id"])
     st.session_state.current_page = "🏠 Dashboard"
     if code:
         st.session_state.profile_code_reveal = code
@@ -3155,8 +3196,8 @@ def profile_access_screen():
             <div class="intro-item"><span class="intro-icon">📊</span><span><b>Kiểm soát ngân sách</b><br>Theo dõi hạn mức và nhận biết danh mục có nguy cơ vượt chi.</span></div>
             <div class="intro-item"><span class="intro-icon">🎯</span><span><b>Tiến gần mục tiêu</b><br>Lập kế hoạch tiết kiệm, theo dõi tiến độ và ưu tiên mục tiêu.</span></div>
             <div class="intro-item"><span class="intro-icon">📈</span><span><b>Hiểu sức khỏe tài chính</b><br>Xem báo cáo, dự báo dòng tiền và nhận gợi ý điều chỉnh.</span></div></div>
-            <div class="profile-info-note">🔐 <b>Riêng tư theo từng hồ sơ:</b> Không cần email hoặc mật khẩu. Mỗi hồ sơ có một mã truy cập riêng; hãy giữ mã này an toàn và không chia sẻ.</div>
-            <div class="profile-small-note">Bắt đầu bằng cách tạo hồ sơ mới. FINANCELIFE sẽ cấp mã truy cập để bạn lưu lại và dùng cho những lần sau.</div>
+            <div class="profile-info-note">🔐 <b>Dữ liệu được lưu trực tuyến theo từng hồ sơ:</b> Khi đăng xuất hoặc đóng trình duyệt, giao dịch và kế hoạch vẫn được giữ nguyên. Dùng lại mã hồ sơ để tiếp tục.</div>
+            <div class="profile-small-note">Bạn chỉ cần tạo hồ sơ một lần. Hãy lưu mã truy cập FINANCELIFE cấp; lần sau chọn “Mở hồ sơ đã có” và nhập mã đó.</div>
             """,unsafe_allow_html=True)
         with right:
             st.markdown("### Bắt đầu sử dụng")
@@ -3164,7 +3205,7 @@ def profile_access_screen():
             mode=st.radio("Bạn muốn làm gì?",["Tạo hồ sơ mới","Mở hồ sơ đã có"],horizontal=True,key="profile_access_mode")
             if mode=="Tạo hồ sơ mới":
                 with st.form("create_personal_profile_form"):
-                    st.markdown("**Tạo không gian tài chính cá nhân**")
+                    st.markdown("**Tạo hồ sơ mới**")
                     name=st.text_input("Tên hồ sơ",placeholder="Ví dụ: Nguyễn Minh Anh")
                     st.caption("Bạn có thể dùng tên thật hoặc tên gọi riêng.")
                     submitted=st.form_submit_button("✦  Tạo hồ sơ cá nhân",type="primary",use_container_width=True)
@@ -3178,9 +3219,9 @@ def profile_access_screen():
                         notify_error("Không tạo được hồ sơ",exc)
             else:
                 with st.form("open_personal_profile_form"):
-                    st.markdown("**Chào mừng bạn quay trở lại**")
-                    code=st.text_input("Mã hồ sơ cá nhân",placeholder="Ví dụ: FL-ABCD-EFGH-JKLM-NPQR",help="Nhập mã thật được cấp khi tạo hồ sơ. Không nhập mã minh họa.")
-                    submitted=st.form_submit_button("↗  Mở hồ sơ của tôi",type="primary",use_container_width=True)
+                    st.markdown("**Đăng nhập hồ sơ đã có**")
+                    code=st.text_input("Mã truy cập của bạn",placeholder="FL-XXXX-XXXX-XXXX-XXXX",help="Nhập mã FINANCELIFE đã cấp khi tạo hồ sơ.")
+                    submitted=st.form_submit_button("Đăng nhập và tiếp tục",type="primary",use_container_width=True)
                 if submitted:
                     try:
                         ensure_database_schema_once()
@@ -3207,6 +3248,19 @@ def profile_access_screen():
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
+
+# Streamlit updates this timestamp on user interactions/reruns. Stored finance data
+# lives in Turso and is not tied to this temporary browser session.
+if st.session_state.get("authenticated"):
+    active_uid = str(st.session_state.get("user_id") or "")
+    session_uid = str(st.session_state.get("session_user_id") or "")
+    if not active_uid or active_uid != session_uid or login_session_expired():
+        clear_login_session()
+        st.session_state.authenticated = False
+        st.info("Phiên đăng nhập đã hết hạn do không hoạt động. Dữ liệu vẫn được lưu; hãy đăng nhập lại bằng mã hồ sơ.")
+        profile_access_screen()
+        st.stop()
+    st.session_state.last_activity_at = datetime.utcnow().isoformat(timespec="seconds")
 
 if not st.session_state.authenticated:
     profile_access_screen()
@@ -3322,9 +3376,9 @@ with st.sidebar:
     st.divider()
     with st.expander("Tài khoản & bảo mật", expanded=False):
         st.caption("Mỗi mã hồ sơ chỉ mở dữ liệu tài chính riêng của hồ sơ đó. Hãy giữ mã ở nơi an toàn.")
-        if st.button("⇄  Đổi hồ sơ", key="switch_profile", use_container_width=True):
-            for key in ["authenticated", "user_id", "display_name", "current_page", "profile_code_reveal"]:
-                st.session_state.pop(key, None)
+        st.caption("Tự động đăng xuất sau 30 phút không thao tác. Dữ liệu trên Turso không bị xóa khi đăng xuất.")
+        if st.button("↪  Đăng xuất", key="switch_profile", use_container_width=True):
+            clear_login_session()
             st.rerun()
         st.caption("Mã hồ sơ là chìa khóa truy cập. Nếu cần, bạn có thể cấp lại mã; mã cũ sẽ ngừng hoạt động.")
         if st.button("Cấp lại mã hồ sơ", key="rotate_profile_code", use_container_width=True):
