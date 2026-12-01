@@ -3867,9 +3867,9 @@ if page == "🏠 Dashboard":
             default_start = date.today().replace(day=1) - timedelta(days=365)
             filter_cols = st.columns(2)
             with filter_cols[0]:
-                analytics_start = st.date_input("Từ ngày", value=default_start, key="analytics_start_date")
+                analytics_start = fl_date_picker("Từ ngày", value=default_start, key="analytics_start_date")
             with filter_cols[1]:
-                analytics_end = st.date_input("Đến ngày", value=date.today(), key="analytics_end_date")
+                analytics_end = fl_date_picker("Đến ngày", value=date.today(), key="analytics_end_date")
         if analytics_start > analytics_end:
             st.warning("Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.")
         else:
