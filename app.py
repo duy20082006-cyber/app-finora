@@ -393,6 +393,142 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"] {
   color:#f0f5ff !important;
 }
 
+
+/* =========================================================
+   FINANCELIFE 3.2 — ALERT / MESSAGE CONTRAST HOTFIX
+   Streamlit st.info / st.warning / st.success / st.error
+   ========================================================= */
+
+/* Streamlit 1.5x+ alert wrappers: force every layer to dark surfaces */
+.stApp [data-testid="stAlert"],
+.stApp [data-testid="stAlert"] > div,
+.stApp [data-testid="stAlert"] [role="alert"],
+.stApp [data-testid="stAlert"] [data-baseweb="notification"],
+.stApp [role="alert"],
+.stApp [data-baseweb="notification"] {
+  background:#142442 !important;
+  background-color:#142442 !important;
+  border:1px solid #46618f !important;
+  border-radius:12px !important;
+  color:#f7faff !important;
+  -webkit-text-fill-color:#f7faff !important;
+  opacity:1 !important;
+}
+
+/* Prevent pale inherited backgrounds and faint text inside alerts */
+.stApp [data-testid="stAlert"] *,
+.stApp [data-testid="stAlert"] p,
+.stApp [data-testid="stAlert"] span,
+.stApp [data-testid="stAlert"] div,
+.stApp [data-testid="stAlert"] [data-testid="stMarkdownContainer"] *,
+.stApp [role="alert"] *,
+.stApp [data-baseweb="notification"] * {
+  color:#f7faff !important;
+  -webkit-text-fill-color:#f7faff !important;
+  opacity:1 !important;
+  text-shadow:none !important;
+}
+.stApp [data-testid="stAlert"] svg,
+.stApp [role="alert"] svg {
+  color:#9bdcff !important;
+  fill:currentColor !important;
+}
+
+/* Warning: restrained amber surface with readable warm-white text */
+.stApp [data-testid="stAlert"]:has(svg[ data-testid*="warning"]),
+.stApp [data-testid="stAlert"]:has([data-testid*="warning"]),
+.stApp [data-testid="stAlert"][kind="warning"],
+.stApp [role="alert"]:has(svg[aria-label*="warning"]) {
+  background:#382d19 !important;
+  background-color:#382d19 !important;
+  border-color:#9a7539 !important;
+}
+.stApp [data-testid="stAlert"]:has(svg[ data-testid*="warning"]) *,
+.stApp [data-testid="stAlert"]:has([data-testid*="warning"]) *,
+.stApp [data-testid="stAlert"][kind="warning"] *,
+.stApp [role="alert"]:has(svg[aria-label*="warning"]) * {
+  color:#fff0c9 !important;
+  -webkit-text-fill-color:#fff0c9 !important;
+}
+
+/* Success: deep teal */
+.stApp [data-testid="stAlert"]:has(svg[aria-label*="success"]),
+.stApp [data-testid="stAlert"][kind="success"],
+.stApp [role="alert"]:has(svg[aria-label*="success"]) {
+  background:#12342f !important;
+  background-color:#12342f !important;
+  border-color:#328879 !important;
+}
+.stApp [data-testid="stAlert"]:has(svg[aria-label*="success"]) *,
+.stApp [data-testid="stAlert"][kind="success"] *,
+.stApp [role="alert"]:has(svg[aria-label*="success"]) * {
+  color:#d8fff2 !important;
+  -webkit-text-fill-color:#d8fff2 !important;
+}
+
+/* Error: deep burgundy */
+.stApp [data-testid="stAlert"]:has(svg[aria-label*="error"]),
+.stApp [data-testid="stAlert"][kind="error"],
+.stApp [role="alert"]:has(svg[aria-label*="error"]) {
+  background:#3a202b !important;
+  background-color:#3a202b !important;
+  border-color:#a65370 !important;
+}
+.stApp [data-testid="stAlert"]:has(svg[aria-label*="error"]) *,
+.stApp [data-testid="stAlert"][kind="error"] *,
+.stApp [role="alert"]:has(svg[aria-label*="error"]) * {
+  color:#ffe8ef !important;
+  -webkit-text-fill-color:#ffe8ef !important;
+}
+
+/* Info: blue */
+.stApp [data-testid="stAlert"]:has(svg[aria-label*="info"]),
+.stApp [data-testid="stAlert"][kind="info"],
+.stApp [role="alert"]:has(svg[aria-label*="info"]) {
+  background:#142e4c !important;
+  background-color:#142e4c !important;
+  border-color:#3979a9 !important;
+}
+
+/* Keep code/message panels consistent; profile access code itself remains legible */
+.stApp .profile-code,
+.stApp [data-testid="stCode"],
+.stApp [data-testid="stCode"] > div {
+  background:#132340 !important;
+  border:1px solid #49658f !important;
+  color:#f5f8ff !important;
+}
+.stApp .profile-code *,
+.stApp [data-testid="stCode"] *,
+.stApp pre, .stApp code {
+  color:#f5f8ff !important;
+  -webkit-text-fill-color:#f5f8ff !important;
+}
+
+/* Replace remaining light guide panels with dark cards */
+.stApp .page-guide,
+.stApp .profile-intro-card,
+.stApp .profile-info-note {
+  background:#142442 !important;
+  border:1px solid #405b89 !important;
+  border-left:4px solid #58c9ed !important;
+  color:#edf5ff !important;
+}
+.stApp .page-guide *,
+.stApp .profile-intro-card *,
+.stApp .profile-info-note * {
+  color:#edf5ff !important;
+  -webkit-text-fill-color:#edf5ff !important;
+}
+
+/* Ensure no translucent inherited text on cards */
+.stApp [data-testid="stAlert"] p,
+.stApp [data-testid="stAlert"] [data-testid="stMarkdownContainer"] p {
+  font-size:14px !important;
+  line-height:1.55 !important;
+  font-weight:500 !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
