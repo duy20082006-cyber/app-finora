@@ -375,6 +375,530 @@ section.main [data-testid="stButton"]>button:hover {
 }
 [data-testid="stSidebar"] hr {border-color:rgba(133,166,210,.25)!important}
 
+
+/* =========================================================
+   FINANCELIFE GLOBAL DESIGN SYSTEM – DARK FINTECH CONSISTENCY
+   Applies across every page, form, widget, table and sidebar.
+   ========================================================= */
+:root{
+  --fl-bg:#071225;
+  --fl-surface:#101F3B;
+  --fl-surface-2:#142747;
+  --fl-surface-3:#1A3155;
+  --fl-border:#355681;
+  --fl-border-soft:rgba(112,158,211,.28);
+  --fl-text:#F4F8FF;
+  --fl-body:#DCE8F8;
+  --fl-muted:#AFC2DE;
+  --fl-cyan:#69D9E8;
+  --fl-blue:#4389F5;
+  --fl-purple:#8057F4;
+  --fl-warning:#F2C66D;
+}
+html,body,[data-testid="stAppViewContainer"],.stApp{
+  background:radial-gradient(ellipse at 12% 8%,rgba(38,75,142,.28),transparent 34%),
+             radial-gradient(ellipse at 88% 18%,rgba(0,135,155,.13),transparent 30%),
+             linear-gradient(135deg,#071225 0%,#0A1730 52%,#071020 100%)!important;
+  color:var(--fl-text)!important;
+}
+[data-testid="stMain"],[data-testid="stMainBlockContainer"],[data-testid="stAppViewBlockContainer"]{
+  background:transparent!important;color:var(--fl-text)!important;
+}
+[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,[data-testid="stMarkdownContainer"] span{
+  color:var(--fl-body);
+}
+[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,
+[data-testid="stMarkdownContainer"] h3,[data-testid="stMarkdownContainer"] h4,
+[data-testid="stMarkdownContainer"] h5,[data-testid="stMarkdownContainer"] h6{
+  color:var(--fl-text)!important;font-weight:800!important;
+}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{
+  color:var(--fl-muted)!important;opacity:1!important;
+}
+[data-testid="stWidgetLabel"],[data-testid="stWidgetLabel"] p,
+[data-testid="stTextInput"] label,[data-testid="stNumberInput"] label,
+[data-testid="stSelectbox"] label,[data-testid="stMultiSelect"] label,
+[data-testid="stDateInput"] label,[data-testid="stTimeInput"] label,
+[data-testid="stTextArea"] label,[data-testid="stFileUploader"] label,
+[data-testid="stRadio"] label,[data-testid="stCheckbox"] label,
+[data-testid="stSlider"] label,[data-testid="stToggle"] label{
+  color:#DCE9FA!important;opacity:1!important;font-weight:600!important;
+}
+[data-testid="stForm"],div[data-testid="stForm"],
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stContainer"] [data-testid="stVerticalBlockBorderWrapper"]{
+  background:linear-gradient(145deg,rgba(18,35,67,.97),rgba(12,27,53,.98))!important;
+  border:1px solid var(--fl-border-soft)!important;
+  border-radius:16px!important;
+  color:var(--fl-body)!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.15)!important;
+}
+[data-testid="stForm"] [data-testid="stMarkdownContainer"] h1,
+[data-testid="stForm"] [data-testid="stMarkdownContainer"] h2,
+[data-testid="stForm"] [data-testid="stMarkdownContainer"] h3,
+[data-testid="stForm"] [data-testid="stMarkdownContainer"] h4{
+  color:#F5F8FF!important;
+}
+input,textarea,
+[data-baseweb="input"] input,
+[data-baseweb="textarea"] textarea,
+[data-baseweb="select"]>div,
+[data-testid="stNumberInput"] [data-baseweb="input"],
+[data-testid="stDateInput"] [data-baseweb="input"],
+[data-testid="stTimeInput"] [data-baseweb="input"]{
+  background:#0D1B35!important;color:#F5F8FF!important;
+  border:1px solid #49658D!important;border-radius:10px!important;
+  -webkit-text-fill-color:#F5F8FF!important;
+}
+input::placeholder,textarea::placeholder{
+  color:#9EB3D2!important;opacity:1!important;-webkit-text-fill-color:#9EB3D2!important;
+}
+[data-baseweb="select"] div,[data-baseweb="select"] span{
+  color:#F5F8FF!important;
+}
+[data-baseweb="select"] svg{fill:#DDEBFA!important}
+[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"]{
+  background:#122342!important;border:1px solid #45638D!important;
+}
+[role="option"]{background:#122342!important;color:#F4F8FF!important}
+[role="option"]:hover,[aria-selected="true"]{background:#21466D!important;color:#FFFFFF!important}
+[data-testid="stNumberInput"] button{
+  background:#1A3154!important;color:#EAF4FF!important;border-color:#49658D!important;
+}
+[data-testid="stNumberInput"] button:hover{background:#245078!important}
+[data-testid="stRadio"] [role="radiogroup"],
+[data-testid="stCheckbox"] label,
+[data-testid="stToggle"] label{color:#E7F0FC!important}
+[data-testid="stRadio"] input,[data-testid="stCheckbox"] input{accent-color:#55CFE2}
+[data-testid="stFileUploader"] section{
+  background:#122342!important;border:1px dashed #52739F!important;
+  border-radius:12px!important;color:#E7F0FC!important;
+}
+[data-testid="stFileUploader"] section *{color:#DCE9FA!important}
+[data-testid="stFileUploader"] button{
+  background:#1C3D66!important;color:#FFFFFF!important;border:1px solid #5C8CB8!important;
+}
+[data-testid="stButton"]>button,[data-testid="stFormSubmitButton"]>button,
+[data-testid="stDownloadButton"]>button{
+  background:linear-gradient(110deg,#21456D,#155B70)!important;
+  color:#FFFFFF!important;border:1px solid #4E91B6!important;
+  border-radius:11px!important;font-weight:700!important;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease!important;
+}
+[data-testid="stButton"]>button p,[data-testid="stFormSubmitButton"]>button p,
+[data-testid="stDownloadButton"]>button p{color:#FFFFFF!important}
+[data-testid="stButton"]>button:hover,[data-testid="stFormSubmitButton"]>button:hover,
+[data-testid="stDownloadButton"]>button:hover{
+  transform:translateY(-1px);border-color:#75E2ED!important;
+  box-shadow:0 7px 20px rgba(40,175,207,.16)!important;
+}
+[data-testid="stButton"]>button[kind="primary"],
+[data-testid="stFormSubmitButton"]>button[kind="primary"],
+[data-testid="stButton"]>button[data-testid="baseButton-primary"]{
+  background:linear-gradient(110deg,#7654E8,#287EEB)!important;
+  border-color:#9B8AFF!important;color:#FFFFFF!important;
+}
+[data-testid="stButton"]>button[kind="primary"] p,
+[data-testid="stButton"]>button[data-testid="baseButton-primary"] p{color:#FFFFFF!important}
+[data-testid="stExpander"]{
+  background:rgba(17,34,65,.92)!important;border:1px solid #3C5A86!important;
+  border-radius:13px!important;overflow:hidden;
+}
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span,
+[data-testid="stExpander"] summary svg{
+  background:transparent!important;color:#F1F6FF!important;fill:#F1F6FF!important;
+  opacity:1!important;font-weight:700!important;
+}
+[data-testid="stExpander"] [data-testid="stExpanderDetails"]{
+  background:rgba(12,26,51,.72)!important;color:var(--fl-body)!important;
+}
+[data-testid="stMetric"]{
+  background:linear-gradient(145deg,#172D50,#10213E)!important;
+  border:1px solid #3C5D8C!important;border-radius:15px!important;
+  box-shadow:0 8px 22px rgba(0,0,0,.16)!important;
+}
+[data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p{color:#C4D5EB!important}
+[data-testid="stMetricValue"],[data-testid="stMetricValue"] div{color:#FFFFFF!important}
+[data-testid="stMetricDelta"]{color:#8CE4D4!important}
+[data-testid="stAlert"]{
+  background:linear-gradient(135deg,#172D4C,#112541)!important;
+  color:#EAF3FF!important;border:1px solid #3D628D!important;
+  border-left:3px solid #69D9E8!important;border-radius:13px!important;
+}
+[data-testid="stAlert"] p,[data-testid="stAlert"] [data-testid="stMarkdownContainer"] p{
+  color:#EAF3FF!important;
+}
+[data-testid="stAlert"] svg{color:#83DCEB!important;fill:#83DCEB!important}
+[data-testid="stDataFrame"],[data-testid="stTable"]{
+  background:#10213D!important;border:1px solid #38577F!important;border-radius:13px!important;
+}
+[data-testid="stDataFrame"] *{color:#EAF3FF}
+[data-testid="stTabs"] [role="tab"]{color:#BFD0E7!important}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"]{
+  color:#FFFFFF!important;border-bottom-color:#67D9E7!important;
+}
+hr{border-color:rgba(132,164,205,.28)!important}
+a{color:#83DFFF!important}
+.page-guide,.profile-code{
+  background:linear-gradient(135deg,#172E50,#112541)!important;
+  border:1px solid #42658D!important;border-left:4px solid #69D9E8!important;
+  color:#EAF3FF!important;
+}
+.page-guide strong,.profile-code strong{color:#FFFFFF!important}
+.page-guide .guide-label{color:#B9D3F0!important}
+.neon-card,.fl-panel,.fl-step-card{
+  color:#EAF3FF!important;
+}
+[data-testid="stSidebar"]{
+  background:linear-gradient(180deg,#0D1A33,#081326)!important;
+}
+[data-testid="stSidebar"] *{color:#EAF3FF}
+[data-testid="stSidebar"] [data-testid="stButton"]>button{
+  background:linear-gradient(110deg,#172B4E,#142744)!important;
+  color:#F4F8FF!important;border:1px solid #355482!important;
+}
+[data-testid="stSidebar"] [data-testid="stButton"]>button p{color:#F4F8FF!important}
+[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="primary"],
+[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-primary"]{
+  background:linear-gradient(110deg,#24517A,#11677A)!important;
+  color:#FFFFFF!important;border:1px solid #67D5E7!important;
+}
+[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="primary"] p,
+[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-primary"] p{color:#FFFFFF!important}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary,
+[data-testid="stSidebar"] [data-testid="stExpander"] summary p,
+[data-testid="stSidebar"] [data-testid="stExpander"] summary span,
+[data-testid="stSidebar"] [data-testid="stExpander"] summary svg{color:#FFFFFF!important;fill:#FFFFFF!important;opacity:1!important}
+@media(prefers-reduced-motion:reduce){
+  [data-testid="stButton"]>button{transition:none!important}
+}
+
+
+/* =========================================================
+   FINANCELIFE 3.2 – GLOBAL READABILITY / CONTRAST OVERRIDE
+   Last-in-cascade rules for all Streamlit pages and widgets
+   ========================================================= */
+:root {
+  color-scheme: dark;
+  --fl-bg:#071225;
+  --fl-panel:#111F3B;
+  --fl-panel-2:#17294B;
+  --fl-text:#F4F8FF;
+  --fl-body:#DCE8F8;
+  --fl-muted:#AFC2DE;
+  --fl-cyan:#69D9E8;
+  --fl-border:#344F7D;
+}
+html, body, .stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+[data-testid="stMainBlockContainer"],
+[data-testid="stAppViewBlockContainer"] {
+  background-color:var(--fl-bg)!important;
+  color:var(--fl-body)!important;
+  color-scheme:dark!important;
+}
+.stApp {
+  background-image:
+    radial-gradient(ellipse at 10% 0%,rgba(34,65,125,.30),transparent 42%),
+    radial-gradient(ellipse at 90% 12%,rgba(0,142,164,.12),transparent 34%),
+    linear-gradient(135deg,#071225,#0A1429 58%,#071225)!important;
+}
+/* General text: cover markdown, headings, captions, labels and inline elements */
+[data-testid="stMarkdownContainer"],
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,
+[data-testid="stMarkdownContainer"] span,
+[data-testid="stMarkdownContainer"] strong,
+[data-testid="stMarkdownContainer"] em,
+[data-testid="stMarkdownContainer"] blockquote,
+[data-testid="stMarkdownContainer"] label,
+[data-testid="stText"],
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] p,
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] p,
+[data-testid="stLabel"],
+[data-testid="stLabel"] p,
+[data-testid="stCheckbox"] label,
+[data-testid="stRadio"] label,
+[data-testid="stMarkdownContainer"] a {
+  color:var(--fl-body)!important;
+  opacity:1!important;
+}
+[data-testid="stMarkdownContainer"] h1,
+[data-testid="stMarkdownContainer"] h2,
+[data-testid="stMarkdownContainer"] h3,
+[data-testid="stMarkdownContainer"] h4,
+[data-testid="stMarkdownContainer"] h5,
+[data-testid="stMarkdownContainer"] h6,
+h1,h2,h3,h4,h5,h6,
+.section-head,.page-guide strong {
+  color:var(--fl-text)!important;
+  opacity:1!important;
+}
+[data-testid="stCaptionContainer"] p,
+.stCaption, small, .section-desc, .help, [data-testid="stHelp"] {
+  color:var(--fl-muted)!important;
+  opacity:1!important;
+}
+/* Markdown tables – the most visible failure in the supplied screenshots */
+[data-testid="stMarkdownContainer"] table,
+[data-testid="stMarkdownContainer"] table thead,
+[data-testid="stMarkdownContainer"] table tbody,
+[data-testid="stMarkdownContainer"] table tr,
+[data-testid="stMarkdownContainer"] table th,
+[data-testid="stMarkdownContainer"] table td {
+  color:var(--fl-body)!important;
+  background-color:transparent!important;
+  border-color:var(--fl-border)!important;
+  opacity:1!important;
+}
+[data-testid="stMarkdownContainer"] table {
+  width:100%!important;
+  border-collapse:collapse!important;
+  border:1px solid var(--fl-border)!important;
+  border-radius:10px!important;
+  overflow:hidden!important;
+}
+[data-testid="stMarkdownContainer"] table thead tr,
+[data-testid="stMarkdownContainer"] table th {
+  background:#1A3158!important;
+  color:#FFFFFF!important;
+  font-weight:750!important;
+}
+[data-testid="stMarkdownContainer"] table tbody tr:nth-child(odd) {
+  background:rgba(21,40,73,.72)!important;
+}
+[data-testid="stMarkdownContainer"] table tbody tr:nth-child(even) {
+  background:rgba(13,29,55,.72)!important;
+}
+[data-testid="stMarkdownContainer"] table td,
+[data-testid="stMarkdownContainer"] table th {
+  padding:9px 11px!important;
+  border:1px solid rgba(93,125,174,.45)!important;
+}
+/* Inputs, text areas, number/date inputs */
+input, textarea,
+[data-baseweb="input"] input,
+[data-baseweb="textarea"] textarea,
+[data-testid="stDateInput"] input,
+[data-testid="stNumberInput"] input {
+  background:#101E3A!important;
+  color:#F4F8FF!important;
+  -webkit-text-fill-color:#F4F8FF!important;
+  border-color:#405D8D!important;
+  caret-color:#69D9E8!important;
+}
+input::placeholder, textarea::placeholder {
+  color:#9FB3D1!important;
+  -webkit-text-fill-color:#9FB3D1!important;
+  opacity:1!important;
+}
+[data-baseweb="input"]>div,
+[data-baseweb="textarea"]>div,
+[data-testid="stNumberInput"] [data-baseweb="input"]>div,
+[data-testid="stDateInput"] [data-baseweb="input"]>div {
+  background:#101E3A!important;
+  border-color:#405D8D!important;
+}
+[data-baseweb="select"]>div {
+  background:#101E3A!important;
+  color:#F4F8FF!important;
+  border-color:#405D8D!important;
+}
+[data-baseweb="select"] *,
+[data-baseweb="select"] input,
+[data-baseweb="select"] span,
+[data-baseweb="select"] div {
+  color:#F4F8FF!important;
+  -webkit-text-fill-color:#F4F8FF!important;
+}
+[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"],
+[role="option"],[data-baseweb="calendar"] {
+  background:#142747!important;
+  color:#F4F8FF!important;
+}
+[role="option"] *,[data-baseweb="calendar"] * {
+  color:#F4F8FF!important;
+}
+[aria-selected="true"] {
+  background:#24517A!important;
+  color:#FFFFFF!important;
+}
+/* Buttons: no pale/white buttons with pale text */
+[data-testid="stButton"]>button,
+[data-testid="stDownloadButton"]>button,
+[data-testid="stFormSubmitButton"]>button,
+[data-testid="stLinkButton"]>a {
+  background:linear-gradient(110deg,#1B3761,#155A78)!important;
+  color:#FFFFFF!important;
+  border:1px solid #4B83AA!important;
+  border-radius:11px!important;
+  font-weight:700!important;
+  opacity:1!important;
+}
+[data-testid="stButton"]>button *,
+[data-testid="stDownloadButton"]>button *,
+[data-testid="stFormSubmitButton"]>button *,
+[data-testid="stLinkButton"]>a * {
+  color:#FFFFFF!important;
+  -webkit-text-fill-color:#FFFFFF!important;
+  opacity:1!important;
+}
+[data-testid="stButton"]>button:hover,
+[data-testid="stDownloadButton"]>button:hover,
+[data-testid="stFormSubmitButton"]>button:hover {
+  background:linear-gradient(110deg,#24517A,#12677A)!important;
+  border-color:#69D9E8!important;
+}
+[data-testid="stButton"]>button:disabled,
+[data-testid="stFormSubmitButton"]>button:disabled {
+  background:#263650!important;
+  color:#B5C4D9!important;
+  opacity:.82!important;
+}
+/* Forms, expanders, tabs, cards and containers */
+[data-testid="stForm"],
+[data-testid="stExpander"],
+[data-testid="stExpander"] details,
+[data-testid="stTabs"],
+[data-testid="stTabContent"],
+[data-testid="stVerticalBlockBorderWrapper"]>div {
+  background-color:rgba(17,31,59,.88)!important;
+  border-color:var(--fl-border)!important;
+  color:var(--fl-body)!important;
+}
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary *,
+[data-testid="stExpander"] summary p {
+  color:var(--fl-text)!important;
+  opacity:1!important;
+}
+[data-testid="stTabs"] button,
+[data-testid="stTabs"] button p {
+  color:var(--fl-muted)!important;
+  opacity:1!important;
+}
+[data-testid="stTabs"] button[aria-selected="true"],
+[data-testid="stTabs"] button[aria-selected="true"] p {
+  color:#FFFFFF!important;
+}
+/* Alerts: semantic but quiet; warning yellow only as a small accent */
+[data-testid="stAlert"] {
+  background:#142747!important;
+  color:#EAF3FF!important;
+  border:1px solid #405D8D!important;
+  border-left:3px solid #69D9E8!important;
+}
+[data-testid="stAlert"] *,
+[data-testid="stAlert"] p {
+  color:#EAF3FF!important;
+  opacity:1!important;
+}
+[data-testid="stAlert"][kind="warning"] {
+  border-left-color:#D6B66F!important;
+}
+/* Dataframe / table */
+[data-testid="stDataFrame"],
+[data-testid="stDataEditor"] {
+  border:1px solid var(--fl-border)!important;
+  border-radius:12px!important;
+  overflow:hidden!important;
+}
+/* Metrics */
+[data-testid="stMetric"] {
+  background:linear-gradient(145deg,#172B50,#101F3D)!important;
+  border:1px solid #385985!important;
+  border-radius:15px!important;
+}
+[data-testid="stMetricLabel"],
+[data-testid="stMetricLabel"] *,
+[data-testid="stMetricValue"],
+[data-testid="stMetricValue"] * {
+  color:#F4F8FF!important;
+  opacity:1!important;
+}
+/* Chat input and chat messages */
+[data-testid="stChatMessage"] {
+  background:rgba(19,37,68,.82)!important;
+  border:1px solid rgba(74,111,163,.38)!important;
+  border-radius:14px!important;
+}
+[data-testid="stChatMessage"] *,
+[data-testid="stChatMessage"] p {
+  color:#EAF3FF!important;
+  opacity:1!important;
+}
+[data-testid="stChatInput"] textarea {
+  background:#101E3A!important;
+  color:#FFFFFF!important;
+  -webkit-text-fill-color:#FFFFFF!important;
+}
+[data-testid="stChatInput"] [data-baseweb="textarea"] {
+  background:#101E3A!important;
+}
+/* File uploader, sliders, checkboxes, radio controls */
+[data-testid="stFileUploader"],
+[data-testid="stFileUploader"] section,
+[data-testid="stFileUploader"] small,
+[data-testid="stFileUploader"] span {
+  background:#142747!important;
+  color:#EAF3FF!important;
+}
+[data-testid="stFileUploader"] button {
+  background:#1B3761!important;
+  color:#FFFFFF!important;
+}
+[data-testid="stSlider"] *,[data-testid="stCheckbox"] *,[data-testid="stRadio"] * {
+  color:#EAF3FF!important;
+}
+hr {border-color:rgba(111,146,190,.32)!important}
+/* Custom HTML tables/cards sometimes use inline colors; ensure readable defaults */
+.stApp [style*="color: #333"],.stApp [style*="color:#333"],
+.stApp [style*="color: #444"],.stApp [style*="color:#444"],
+.stApp [style*="color: #555"],.stApp [style*="color:#555"],
+.stApp [style*="color: rgb(51, 51, 51)"] {
+  color:#EAF3FF!important;
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
+
+/* FINANCELIFE DIAGNOSTIC MODE: remove all animated background layers */
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+[data-testid="stMainBlockContainer"] {
+  background:#081326!important;
+  background-image:linear-gradient(135deg,#081326 0%,#0D1B33 52%,#101A32 100%)!important;
+}
+.stApp::before,
+.stApp::after {
+  content:none!important;
+  display:none!important;
+  animation:none!important;
+  background:none!important;
+  opacity:0!important;
+}
+.profile-access-hero::before,
+.profile-access-hero::after,
+.profile-access-hero .coin,
+.profile-access-hero .sparkline path,
+.fl-home-hero::before,
+.fl-home-hero::after {
+  animation:none!important;
+}
+*,*::before,*::after {
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -1015,6 +1539,140 @@ def profile_code_lookup_key(code):
     return f"profile-{digest}@financelife.local"
 
 
+def create_user(email, password, display_name):
+    normalized = str(email or "").strip().lower()
+    name = str(display_name or "").strip()
+    if not normalized or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", normalized):
+        raise ValueError("Vui lòng nhập địa chỉ email hợp lệ.")
+    if len(password or "") < 10:
+        raise ValueError("Mật khẩu cần có tối thiểu 10 ký tự.")
+    if len(name) < 2:
+        raise ValueError("Tên hiển thị cần có ít nhất 2 ký tự.")
+    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return db_insert("users", {
+        "email": normalized,
+        "password_hash": password_hash,
+        "display_name": name,
+    })
+
+
+def authenticate_user(email, password):
+    normalized = str(email or "").strip().lower()
+    user = db_execute(
+        "SELECT id,email,password_hash,display_name FROM users WHERE email=%s",
+        [normalized], "one"
+    )
+    if not user or not user.get("password_hash"):
+        return None
+    stored_hash = str(user["password_hash"])
+    # Profile-code-only records are not email/password accounts.
+    if stored_hash.startswith("PROFILE_ONLY$"):
+        return None
+    try:
+        valid = bcrypt.checkpw(str(password or "").encode("utf-8"), stored_hash.encode("utf-8"))
+    except Exception:
+        valid = False
+    return user if valid else None
+
+
+def activate_email_user(user):
+    st.session_state.user_id = str(user["id"])
+    st.session_state.user_email = str(user.get("email") or "")
+    st.session_state.display_name = str(user.get("display_name") or "Người dùng FINANCELIFE")
+    st.session_state.authenticated = True
+    st.session_state.current_page = "🏠 Dashboard"
+    st.session_state.pop("profile_code_reveal", None)
+    st.rerun()
+
+
+def auth_screen():
+    st.markdown("""
+    <section class="fl-home-hero">
+      <div class="fl-home-kicker">FINANCELIFE 3.2 · SMART PERSONAL FINANCE</div>
+      <div class="fl-home-title">Chào mừng bạn đến với FINANCELIFE</div>
+      <div class="fl-home-lead">Đăng nhập để tiếp tục quản lý thu nhập, chi tiêu, ngân sách và kế hoạch tài chính cá nhân trong không gian riêng của bạn.</div>
+      <div class="fl-home-tags">
+        <span class="fl-home-tag">🔐 Dữ liệu riêng theo tài khoản</span>
+        <span class="fl-home-tag">📊 Theo dõi dòng tiền</span>
+        <span class="fl-home-tag">🎯 Lập kế hoạch cá nhân</span>
+      </div>
+    </section>
+    """, unsafe_allow_html=True)
+
+    left, right = st.columns([1.0, 1.0], gap="large")
+    with left:
+        st.markdown("### Quản lý tài chính cá nhân dễ dàng hơn")
+        st.markdown("""
+        - **Theo dõi thu nhập và chi tiêu:** ghi nhận các khoản phát sinh.
+        - **Kiểm soát ngân sách:** biết danh mục nào đang tiến gần hạn mức.
+        - **Lập mục tiêu:** theo dõi tiết kiệm và tiến độ thực hiện.
+        - **Phân tích tài chính:** xem báo cáo và dự báo dựa trên dữ liệu đã lưu.
+        """)
+        st.markdown(
+            '<div class="fl-callout"><strong>Riêng tư theo tài khoản</strong><br>'
+            'Mỗi tài khoản chỉ truy cập dữ liệu gắn với tài khoản đó. Mật khẩu được băm trước khi lưu.</div>',
+            unsafe_allow_html=True,
+        )
+
+    with right:
+        st.markdown("### Tài khoản của bạn")
+        mode = st.radio(
+            "Chọn thao tác",
+            ["Đăng nhập", "Tạo tài khoản"],
+            horizontal=True,
+            key="email_auth_mode",
+        )
+        with st.form("email_password_auth_form", clear_on_submit=False):
+            email = st.text_input("Email", key="email_auth_email", placeholder="name@example.com")
+            password = st.text_input("Mật khẩu", type="password", key="email_auth_password")
+            if mode == "Tạo tài khoản":
+                display_name = st.text_input("Tên hiển thị", key="email_auth_display_name")
+                submitted = st.form_submit_button("Tạo tài khoản", type="primary", use_container_width=True)
+            else:
+                display_name = ""
+                submitted = st.form_submit_button("Đăng nhập", type="primary", use_container_width=True)
+
+        if submitted:
+            try:
+                # Connect and initialize only after the user submits the form.
+                # This keeps the login screen visible even if Turso is slow/unavailable.
+                ensure_database_schema_once()
+                db_execute("SELECT 1 AS ok", fetch="one")
+                if mode == "Tạo tài khoản":
+                    create_user(email, password, display_name)
+                    st.success("Tạo tài khoản thành công. Hãy chuyển sang mục Đăng nhập để tiếp tục.")
+                else:
+                    user = authenticate_user(email, password)
+                    if not user:
+                        st.error("Email hoặc mật khẩu không chính xác. Nếu đây là hồ sơ dùng mã truy cập, hãy mở mục bên dưới.")
+                    else:
+                        activate_email_user(user)
+            except Exception as exc:
+                message = str(exc).lower()
+                if "unique" in message or "already exists" in message or "constraint" in message:
+                    st.error("Email này đã được đăng ký. Hãy đăng nhập bằng email đó.")
+                else:
+                    st.error(f"Không thể thực hiện thao tác: {exc}")
+
+        st.caption("Mật khẩu tối thiểu 10 ký tự. Không chia sẻ mật khẩu với người khác.")
+        with st.expander("Tôi đã có mã hồ sơ FINANCELIFE"):
+            st.caption("Dành cho hồ sơ đã tạo bằng mã truy cập ở phiên bản trước.")
+            with st.form("existing_profile_code_login"):
+                profile_code = st.text_input("Mã hồ sơ", placeholder="FL-XXXX-XXXX-XXXX-XXXX")
+                open_code = st.form_submit_button("Mở hồ sơ bằng mã", use_container_width=True)
+            if open_code:
+                try:
+                    ensure_database_schema_once()
+                    db_execute("SELECT 1 AS ok", fetch="one")
+                    user = open_personal_profile(profile_code)
+                    if user:
+                        activate_email_user(user)
+                    else:
+                        st.error("Không tìm thấy hồ sơ. Vui lòng kiểm tra lại mã.")
+                except Exception as exc:
+                    st.error(f"Không thể mở hồ sơ: {exc}")
+
+
 def _activate_profile(user, code=None):
     st.session_state.user_id = str(user["id"])
     st.session_state.display_name = (user.get("display_name") or "Người dùng FINANCELIFE").strip()
@@ -1424,24 +2082,29 @@ def profile_access_screen():
             st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
-try:
-    # Run DDL on every app run so old databases are repaired (including missing budgets).
-    ensure_database_schema_once()
-    db_execute("SELECT 1 AS ok", fetch="one")
-except Exception as e:
-    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
-    if USE_TURSO:
-        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
-    else:
-        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
-    st.code(f"{type(e).__name__}: {e}")
-    st.stop()
-
+# LOGIN FIRST: render authentication before making any database/network request.
+# This prevents a slow or unavailable Turso connection from leaving a blank page.
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
 if not st.session_state.authenticated:
-    profile_access_screen()
+    auth_screen()
+    st.stop()
+
+# Only authenticated sessions initialize/query the database.
+DB_INIT_ERROR = None
+try:
+    ensure_database_schema_once()
+    db_execute("SELECT 1 AS ok", fetch="one")
+except Exception as e:
+    DB_INIT_ERROR = e
+
+if DB_INIT_ERROR is not None:
+    st.error("Không thể kết nối cơ sở dữ liệu. Dữ liệu riêng chưa được tải.")
+    st.caption("Kiểm tra TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trong Streamlit Cloud → Settings → Secrets.")
+    st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
+    if st.button("Thử kết nối lại", key="retry_db_signed_in"):
+        st.rerun()
     st.stop()
 
 # Confirm that the profile still exists before loading private data.
