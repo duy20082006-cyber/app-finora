@@ -5865,3 +5865,53 @@ html body .stApp .fl-table-scroll tbody tr:hover th {
 </style>
 
 """, unsafe_allow_html=True)
+
+
+st.markdown("""
+<style>
+/* Visual stability fix: keep financial content readable during reruns and chart rendering. */
+html body .stApp,
+html body .stApp [data-testid="stAppViewContainer"],
+html body .stApp [data-testid="stMain"],
+html body .stApp [data-testid="stMainBlockContainer"],
+html body .stApp [data-testid="stVerticalBlock"],
+html body .stApp [data-testid="stHorizontalBlock"],
+html body .stApp [data-testid="stMetric"],
+html body .stApp [data-testid="stPlotlyChart"],
+html body .stApp [data-testid="stDataFrame"],
+html body .stApp [data-testid="stDataEditor"] {
+  filter:none !important;
+}
+html body .stApp [data-testid="stMain"],
+html body .stApp [data-testid="stMain"] > div,
+html body .stApp [data-testid="stMainBlockContainer"],
+html body .stApp [data-testid="stPlotlyChart"],
+html body .stApp [data-testid="stMetric"] {
+  opacity:1 !important;
+}
+/* Streamlit can mark the app busy during widget reruns; do not fade the page. */
+html body .stApp[aria-busy="true"],
+html body .stApp[aria-busy="true"] [data-testid="stMain"],
+html body .stApp[aria-busy="true"] [data-testid="stMainBlockContainer"],
+html body .stApp [data-testid="stAppViewContainer"][aria-busy="true"],
+html body .stApp [data-testid="stAppViewContainer"][aria-busy="true"] [data-testid="stMain"] {
+  opacity:1 !important;
+  filter:none !important;
+}
+/* Keep the summary metrics and Plotly chart readable together. */
+html body .stApp [data-testid="stMetric"] *,
+html body .stApp [data-testid="stPlotlyChart"] *,
+html body .stApp [data-testid="stAlert"] * {
+  opacity:1 !important;
+}
+/* Remove entrance fades from content cards; ambient Neo Future background remains. */
+html body .stApp .neon-card,
+html body .stApp .dashboard-step-card,
+html body .stApp .dashboard-hero {
+  animation:none !important;
+  opacity:1 !important;
+  filter:none !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
