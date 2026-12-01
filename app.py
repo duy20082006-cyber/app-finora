@@ -19,7 +19,11 @@ from io import BytesIO
 
 import pandas as pd
 import plotly.express as px
+import plotly.io as pio
 import streamlit as st
+
+# Global dark-fintech chart defaults (also applies to direct px.line/px.bar calls).
+pio.templates.default = "plotly_dark"
 
 # =========================================================
 # PAGE CONFIG / THEME
@@ -1074,6 +1078,230 @@ html body .stApp [data-testid="stAlert"] span {
   .stApp, .stApp::before { animation:none !important; }
 }
 
+
+/* =========================================================
+   FINANCELIFE 3.2 — V3 UI CONSISTENCY PATCH
+   Focus states, calendar, legacy login, native tables,
+   Plotly, and restrained fintech background animation.
+   ========================================================= */
+
+/* Animated deep-space fintech background, behind app content. */
+.stApp {
+  background:
+    radial-gradient(ellipse at 12% 16%,rgba(38,111,204,.27),transparent 36%),
+    radial-gradient(ellipse at 88% 12%,rgba(0,174,183,.20),transparent 33%),
+    radial-gradient(ellipse at 60% 92%,rgba(111,77,205,.18),transparent 40%),
+    linear-gradient(130deg,#071326 0%,#0b1932 42%,#0a2233 72%,#101735 100%) !important;
+  background-size:180% 180% !important;
+  animation:flV3Background 38s ease-in-out infinite alternate !important;
+}
+@keyframes flV3Background {
+  0% { background-position:0% 0%; }
+  50% { background-position:65% 35%; }
+  100% { background-position:100% 100%; }
+}
+.stApp::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.34;
+  background-image:
+    radial-gradient(circle at 8% 22%,rgba(99,220,255,.85) 0 1.4px,transparent 3px),
+    radial-gradient(circle at 28% 78%,rgba(255,210,125,.65) 0 1.3px,transparent 3px),
+    radial-gradient(circle at 68% 30%,rgba(99,220,255,.7) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 88% 76%,rgba(161,139,255,.7) 0 1.5px,transparent 3px);
+  background-size:100% 100%;
+  animation:flV3Particles 26s ease-in-out infinite alternate;
+}
+@keyframes flV3Particles {
+  from { transform:translate3d(0,8px,0); opacity:.22; }
+  to { transform:translate3d(0,-12px,0); opacity:.48; }
+}
+[data-testid="stAppViewContainer"] > .main,
+[data-testid="stSidebar"],
+[data-testid="stHeader"] {
+  position:relative;
+  z-index:1;
+}
+
+/* Force text input surfaces to remain dark even while focused/invalid/autofilled. */
+html body .stApp input,
+html body .stApp input:focus,
+html body .stApp input:active,
+html body .stApp input:focus-visible,
+html body .stApp textarea,
+html body .stApp textarea:focus,
+html body .stApp [data-baseweb="input"] input,
+html body .stApp [data-baseweb="textarea"] textarea {
+  background:#101e3b !important;
+  background-color:#101e3b !important;
+  color:#F7FAFF !important;
+  -webkit-text-fill-color:#F7FAFF !important;
+  caret-color:#72E2FF !important;
+  opacity:1 !important;
+}
+html body .stApp input::placeholder,
+html body .stApp textarea::placeholder {
+  color:#B8C9E2 !important;
+  -webkit-text-fill-color:#B8C9E2 !important;
+  opacity:1 !important;
+}
+html body .stApp input:-webkit-autofill,
+html body .stApp input:-webkit-autofill:hover,
+html body .stApp input:-webkit-autofill:focus {
+  -webkit-text-fill-color:#F7FAFF !important;
+  -webkit-box-shadow:0 0 0 1000px #101e3b inset !important;
+  box-shadow:0 0 0 1000px #101e3b inset !important;
+  caret-color:#72E2FF !important;
+}
+html body .stApp [data-baseweb="input"] > div,
+html body .stApp [data-baseweb="input"] > div:focus-within,
+html body .stApp [data-baseweb="textarea"] > div,
+html body .stApp [data-baseweb="textarea"] > div:focus-within {
+  background:#101e3b !important;
+  background-color:#101e3b !important;
+  border:1px solid #6685B6 !important;
+  box-shadow:none !important;
+}
+html body .stApp [data-testid="stTextInput"] input:focus {
+  background:#101e3b !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+}
+
+/* Login / create-profile forms, including old-account migration expander. */
+html body .stApp [data-testid="stForm"] {
+  background:linear-gradient(145deg,#142442,#101d38) !important;
+  border:1px solid #466493 !important;
+  border-radius:16px !important;
+  color:#F2F7FF !important;
+}
+html body .stApp [data-testid="stForm"] *,
+html body .stApp [data-testid="stExpander"] * {
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stForm"] label,
+html body .stApp [data-testid="stForm"] [data-testid="stWidgetLabel"] *,
+html body .stApp [data-testid="stExpander"] summary,
+html body .stApp [data-testid="stExpander"] summary * {
+  color:#F0F6FF !important;
+  -webkit-text-fill-color:#F0F6FF !important;
+}
+html body .stApp [data-testid="stForm"] [data-testid="stCaptionContainer"] * {
+  color:#C4D3E9 !important;
+  -webkit-text-fill-color:#C4D3E9 !important;
+}
+
+/* Date input: BaseWeb uses nested wrappers; style every level and calendar icon. */
+html body .stApp [data-testid="stDateInput"] *,
+html body .stApp [data-testid="stDateInput"] [data-baseweb="input"],
+html body .stApp [data-testid="stDateInput"] [data-baseweb="input"] > div,
+html body .stApp [data-testid="stDateInput"] [data-baseweb="input"] > div > div {
+  background:#101e3b !important;
+  background-color:#101e3b !important;
+  color:#F7FAFF !important;
+  -webkit-text-fill-color:#F7FAFF !important;
+}
+html body .stApp [data-testid="stDateInput"] input,
+html body .stApp [data-testid="stDateInput"] input:focus {
+  color:#FFFFFF !important;
+  -webkit-text-fill-color:#FFFFFF !important;
+  background:#101e3b !important;
+  background-color:#101e3b !important;
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stDateInput"] input::placeholder {
+  color:#B8C9E2 !important;
+  -webkit-text-fill-color:#B8C9E2 !important;
+}
+html body .stApp [data-testid="stDateInput"] button,
+html body .stApp [data-testid="stDateInput"] button:hover {
+  background:#1D355D !important;
+  color:#FFFFFF !important;
+  border-left:1px solid #6685B6 !important;
+}
+html body .stApp [data-testid="stDateInput"] button svg {
+  color:#FFFFFF !important;
+  fill:#FFFFFF !important;
+}
+/* Popover calendar / date picker. */
+html body .stApp [data-baseweb="calendar"],
+html body .stApp [data-baseweb="calendar"] *,
+html body .stApp [data-baseweb="datepicker"],
+html body .stApp [data-baseweb="datepicker"] * {
+  background-color:#142442 !important;
+  color:#F2F7FF !important;
+  -webkit-text-fill-color:#F2F7FF !important;
+}
+html body .stApp [data-baseweb="calendar"] button:hover {
+  background:#2D4D7C !important;
+}
+
+/* Native HTML tables and Streamlit dataframe outer surfaces. */
+html body .stApp [data-testid="stTable"],
+html body .stApp [data-testid="stTable"] table,
+html body .stApp [data-testid="stTable"] thead,
+html body .stApp [data-testid="stTable"] tbody,
+html body .stApp [data-testid="stTable"] tr,
+html body .stApp [data-testid="stTable"] th,
+html body .stApp [data-testid="stTable"] td {
+  background:#12213D !important;
+  color:#EDF4FF !important;
+  -webkit-text-fill-color:#EDF4FF !important;
+  border-color:#344D76 !important;
+}
+html body .stApp [data-testid="stTable"] th {
+  background:#1B3155 !important;
+  color:#9DE8FF !important;
+  font-weight:800 !important;
+}
+html body .stApp [data-testid="stDataFrame"] {
+  background:#101E3B !important;
+  border:1px solid #3D5B89 !important;
+  border-radius:12px !important;
+  overflow:hidden !important;
+}
+
+/* Plotly containers: remove white iframe/container appearance and align with theme. */
+html body .stApp [data-testid="stPlotlyChart"],
+html body .stApp [data-testid="stPlotlyChart"] > div,
+html body .stApp [data-testid="stPlotlyChart"] .js-plotly-plot,
+html body .stApp [data-testid="stPlotlyChart"] .plot-container,
+html body .stApp [data-testid="stPlotlyChart"] .svg-container {
+  background:transparent !important;
+  background-color:transparent !important;
+}
+html body .stApp [data-testid="stPlotlyChart"] .modebar {
+  background:rgba(14,29,54,.82) !important;
+  border-radius:8px !important;
+}
+html body .stApp [data-testid="stPlotlyChart"] .modebar-btn path {
+  fill:#C9D9F1 !important;
+}
+
+/* Unified fintech panel motion, subtle and non-distracting. */
+html body .stApp [data-testid="stMetric"],
+html body .stApp [data-testid="stForm"],
+html body .stApp [data-testid="stExpander"] {
+  transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease !important;
+}
+html body .stApp [data-testid="stMetric"]:hover,
+html body .stApp [data-testid="stForm"]:hover {
+  border-color:#5F9BCB !important;
+  box-shadow:0 10px 28px rgba(25,137,213,.13) !important;
+}
+@media (prefers-reduced-motion:reduce) {
+  .stApp { animation:none !important; }
+  .stApp::before { animation:none !important; }
+  .stApp *, .stApp *::before, .stApp *::after {
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -1435,15 +1663,26 @@ def plot_pie(df, names, values, title):
         st.info("Chưa có dữ liệu lớn hơn 0 để vẽ biểu đồ.")
         return
     fig = px.pie(d, names=names, values=values, hole=.5, title=title)
-    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family="Be Vietnam Pro"),
-                      margin=dict(l=8,r=8,t=50,b=8), legend_title_text="")
+    fig.update_layout(
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(9,20,42,0.72)",
+        font=dict(family="Be Vietnam Pro", color="#EAF3FF"),
+        title_font=dict(color="#F5F8FF", size=17),
+        margin=dict(l=8,r=8,t=50,b=8), legend_title_text="",
+    )
     st.plotly_chart(fig, use_container_width=True)
 
 def plot_line(df, x, y, title):
     fig = px.line(df, x=x, y=y, markers=True, title=title)
-    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(family="Be Vietnam Pro"), margin=dict(l=8,r=8,t=50,b=8))
+    fig.update_layout(
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(9,20,42,0.72)",
+        font=dict(family="Be Vietnam Pro", color="#EAF3FF"),
+        title_font=dict(color="#F5F8FF", size=17),
+        xaxis=dict(gridcolor="rgba(135,170,220,.16)", zerolinecolor="rgba(135,170,220,.2)"),
+        yaxis=dict(gridcolor="rgba(135,170,220,.16)", zerolinecolor="rgba(135,170,220,.2)"),
+        margin=dict(l=8,r=8,t=50,b=8),
+    )
     st.plotly_chart(fig, use_container_width=True)
 
 def load_ai_chat_history(limit=40):
