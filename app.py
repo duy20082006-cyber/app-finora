@@ -271,6 +271,10 @@ def fl_data_editor(data=None, *args, **kwargs):
 st.markdown("""
 <style>
 /* Compact, readable replacement date selector (native selectboxes; no portal calendar). */
+.nav-current {display:flex;flex-direction:column;gap:4px;padding:10px 12px;margin:8px 0 12px;border:1px solid rgba(120,170,230,.28);border-radius:12px;background:linear-gradient(135deg,rgba(28,55,91,.78),rgba(13,29,52,.9));}
+.nav-current span {font-size:10px;letter-spacing:.12em;color:#91acd0;font-weight:800;}
+.nav-current strong {font-size:12px;line-height:1.45;color:#f2f7ff;overflow-wrap:anywhere;}
+.nav-current-dot {width:7px;height:7px;border-radius:50%;background:#42d7a1;box-shadow:0 0 10px rgba(66,215,161,.8);}
 .fl-date-label { color:#EAF3FF !important; font-weight:700; font-size:.88rem; margin:0 0 .35rem 0; letter-spacing:.01em; }
 .stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height:42px !important; border-radius:10px !important; }
 .stApp [data-testid="stSelectbox"] [data-baseweb="select"] span,
@@ -3350,8 +3354,13 @@ with st.sidebar:
     st.caption(f"Xin chào, {st.session_state.get('display_name') or 'bạn'}")
     selected_page = st.session_state.get("current_page", "🏠 Dashboard")
     page = selected_page
+    st.markdown(
+        '<div class="nav-current"><span class="nav-current-dot"></span><span>ĐANG MỞ</span><strong>'
+        + html.escape(str(page)) + '</strong></div>',
+        unsafe_allow_html=True,
+    )
 
-    # Keep the two most frequent destinations visible; put less frequent pages in compact groups.
+    # Keep frequent destinations visible and provide a quick menu search.
     if st.button("⌂  Trang chủ", key="nav_home", type="primary" if page == "🏠 Dashboard" else "secondary", use_container_width=True):
         st.session_state.current_page = "🏠 Dashboard"
         st.rerun()
@@ -3359,11 +3368,27 @@ with st.sidebar:
         st.session_state.current_page = "⚡ Smart Transaction Input"
         st.rerun()
 
+    nav_query = st.text_input(
+        "Tìm chức năng",
+        placeholder="Ví dụ: ngân sách, mục tiêu, báo cáo...",
+        key="nav_search_query",
+        label_visibility="collapsed",
+    ).strip().casefold()
+    if nav_query:
+        st.caption("Kết quả tìm kiếm trong menu")
     group_for_page = {target: title for title, items in NAV_GROUPS for _, target in items}
     active_group = group_for_page.get(page)
+    visible_count = 0
     for group_title, items in NAV_GROUPS:
-        with st.expander(group_title, expanded=(active_group == group_title)):
-            for label, target in items:
+        filtered_items = [
+            (label, target) for label, target in items
+            if not nav_query or nav_query in label.casefold() or nav_query in target.casefold() or nav_query in group_title.casefold()
+        ]
+        if not filtered_items:
+            continue
+        visible_count += len(filtered_items)
+        with st.expander(group_title, expanded=bool(nav_query) or (active_group == group_title)):
+            for label, target in filtered_items:
                 if st.button(
                     label,
                     key="nav_" + re.sub(r"[^a-zA-Z0-9]+", "_", target),
@@ -3371,7 +3396,10 @@ with st.sidebar:
                     use_container_width=True,
                 ):
                     st.session_state.current_page = target
+                    st.session_state.nav_search_query = ""
                     st.rerun()
+    if nav_query and visible_count == 0:
+        st.info("Không tìm thấy chức năng phù hợp. Thử từ khóa ngắn hơn.")
 
     st.divider()
     with st.expander("Tài khoản & bảo mật", expanded=False):
@@ -3703,7 +3731,7 @@ if page == "🏠 Dashboard":
     current_month = date.today().strftime("%Y-%m")
     display_name = st.session_state.get("display_name") or "bạn"
     st.markdown(
-        '<div class="neon-card" style="margin-bottom:16px;padding:26px 28px;position:relative;overflow:hidden">'
+        '<div class="neon-card dashboard-hero" style="margin-bottom:16px;padding:26px 28px;position:relative;overflow:hidden">'
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">'
         '<div style="max-width:760px">'
         '<div class="neon-kicker">FINANCELIFE 3.2 · PERSONAL FINANCE MANAGEMENT</div>'
@@ -3726,7 +3754,7 @@ if page == "🏠 Dashboard":
     ]
     for col, (title, desc, target, button_label) in zip(step_cols, steps):
         with col:
-            st.markdown(f'<div class="neon-card" style="height:160px;padding:16px"><div class="neon-kicker">{title}</div><div style="color:#d8e8ff;font-size:13px;line-height:1.6;margin-top:10px">{desc}</div></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="neon-card dashboard-step-card" style="min-height:160px;padding:18px"><div class="neon-kicker">{title}</div><div style="color:#d8e8ff;font-size:13px;line-height:1.7;margin-top:10px">{desc}</div></div>', unsafe_allow_html=True)
             if st.button(button_label, key="home_step_"+re.sub(r"[^a-zA-Z0-9]+", "_", target), use_container_width=True):
                 st.session_state.current_page = target
                 st.rerun()
@@ -5760,6 +5788,78 @@ html body .stApp .fl-table-scroll tbody tr:hover th {
   background:#24436E !important;
   color:#FFFFFF !important;
 }
+
+/* UI/UX Phase 2 — dashboard polish; presentation-only, no data or workflow changes. */
+.dashboard-hero {
+  border-radius:22px !important;
+  padding:clamp(20px,3vw,32px) !important;
+  background:
+    radial-gradient(circle at 88% 18%,rgba(54,205,235,.20),transparent 28%),
+    radial-gradient(circle at 12% 100%,rgba(126,95,235,.16),transparent 34%),
+    linear-gradient(135deg,rgba(25,48,91,.98),rgba(9,25,51,.98)) !important;
+  border:1px solid rgba(116,177,235,.48) !important;
+  box-shadow:0 18px 42px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.07) !important;
+}
+.dashboard-step-card {
+  min-height:160px !important;
+  height:auto !important;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  border-radius:17px !important;
+  background:linear-gradient(150deg,rgba(24,48,91,.96),rgba(11,26,53,.98)) !important;
+  border:1px solid rgba(105,151,213,.38) !important;
+  box-shadow:0 10px 24px rgba(0,0,0,.17) !important;
+}
+.dashboard-step-card + div [data-testid="stButton"] > button {
+  width:100%;
+  min-height:42px;
+  border-radius:12px !important;
+  font-weight:750 !important;
+}
+.stApp [data-testid="stMetric"] {
+  min-width:0;
+  padding:14px 16px !important;
+  border-radius:17px !important;
+  background:linear-gradient(145deg,rgba(27,48,87,.97),rgba(12,27,53,.98)) !important;
+  border:1px solid rgba(103,151,215,.42) !important;
+  box-shadow:0 9px 24px rgba(0,0,0,.17),inset 0 1px rgba(255,255,255,.035) !important;
+}
+.stApp [data-testid="stMetricLabel"] {
+  font-size:.82rem !important;
+  line-height:1.45 !important;
+  color:#b9cde8 !important;
+}
+.stApp [data-testid="stMetricValue"] {
+  font-size:clamp(1.15rem,2vw,1.65rem) !important;
+  line-height:1.25 !important;
+  overflow-wrap:anywhere !important;
+}
+.stApp [data-testid="stMetricDelta"] {
+  font-size:.76rem !important;
+}
+.stApp [data-testid="stMain"] h3,
+.stApp [data-testid="stMain"] h4 {
+  letter-spacing:-.015em;
+}
+.stApp [data-testid="stMain"] hr {
+  border-color:rgba(119,161,216,.25) !important;
+  margin:1.4rem 0 !important;
+}
+@media (max-width:900px) {
+  .dashboard-hero {padding:20px !important;}
+  .dashboard-hero .neon-value {font-size:clamp(24px,5vw,34px) !important;}
+  .dashboard-step-card {min-height:unset !important;}
+  .stApp [data-testid="stMetric"] {padding:12px !important;}
+}
+@media (max-width:600px) {
+  .dashboard-hero {border-radius:16px !important;}
+  .dashboard-hero > div {gap:10px !important;}
+  .dashboard-hero > div > div:last-child {font-size:42px !important;}
+  .stApp [data-testid="stMetricLabel"] {font-size:.74rem !important;}
+  .stApp [data-testid="stMetricValue"] {font-size:1.05rem !important;}
+}
+
 </style>
 
 """, unsafe_allow_html=True)
