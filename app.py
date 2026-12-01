@@ -1846,6 +1846,138 @@ html body .stApp .fl-table-scroll table * {
   -webkit-text-fill-color:currentColor !important;
 }
 
+
+
+/* =========================================================
+   V7 HOTFIX — readable date picker + dark expander + ambient motion
+   ========================================================= */
+/* Streamlit date picker popup (BaseWeb calendar) */
+html body .stApp [data-baseweb="popover"]:has([data-baseweb="calendar"]),
+html body .stApp [data-baseweb="popover"] [data-baseweb="calendar"],
+html body .stApp [data-baseweb="calendar"] {
+  background:#101d36 !important;
+  background-color:#101d36 !important;
+  color:#f4f7ff !important;
+  border:1px solid #5473a8 !important;
+  border-radius:14px !important;
+  box-shadow:0 18px 48px rgba(0,0,0,.48) !important;
+}
+html body .stApp [data-baseweb="calendar"] *,
+html body .stApp [data-baseweb="calendar"] button,
+html body .stApp [data-baseweb="calendar"] [role="gridcell"] {
+  color:#edf4ff !important;
+  -webkit-text-fill-color:#edf4ff !important;
+  opacity:1 !important;
+}
+html body .stApp [data-baseweb="calendar"] button {
+  background:transparent !important;
+  border:1px solid transparent !important;
+  border-radius:8px !important;
+}
+html body .stApp [data-baseweb="calendar"] button:hover {
+  background:#24436e !important;
+  border-color:#64d9ff !important;
+}
+html body .stApp [data-baseweb="calendar"] [aria-selected="true"],
+html body .stApp [data-baseweb="calendar"] [aria-pressed="true"] {
+  background:linear-gradient(120deg,#7655ed,#287fe8) !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  border:1px solid #9c8cff !important;
+  font-weight:800 !important;
+}
+html body .stApp [data-baseweb="calendar"] [aria-disabled="true"] {
+  color:#7184a4 !important;
+  -webkit-text-fill-color:#7184a4 !important;
+  opacity:.8 !important;
+}
+html body .stApp [data-baseweb="calendar"] [role="columnheader"],
+html body .stApp [data-baseweb="calendar"] [role="row"] > div {
+  color:#9fdfff !important;
+  -webkit-text-fill-color:#9fdfff !important;
+  font-weight:700 !important;
+}
+html body .stApp [data-baseweb="calendar"] select,
+html body .stApp [data-baseweb="calendar"] [role="combobox"] {
+  background:#172b4c !important;
+  color:#f4f7ff !important;
+  border-color:#496a9d !important;
+}
+/* Date input itself */
+html body .stApp [data-testid="stDateInput"] input {
+  background:#101d3a !important;
+  color:#f6f9ff !important;
+  -webkit-text-fill-color:#f6f9ff !important;
+  border:1px solid #49628f !important;
+  border-radius:10px !important;
+}
+html body .stApp [data-testid="stDateInput"] button {
+  color:#eaf4ff !important;
+  background:#1b3155 !important;
+  border-color:#49628f !important;
+}
+/* Expander: remove white header/content strips and force readable label */
+html body .stApp [data-testid="stExpander"],
+html body .stApp [data-testid="stExpander"] > details,
+html body .stApp [data-testid="stExpander"] details {
+  background:linear-gradient(145deg,#142442,#0e1b33) !important;
+  border:1px solid #49638f !important;
+  border-radius:14px !important;
+  overflow:visible !important;
+}
+html body .stApp [data-testid="stExpander"] summary,
+html body .stApp [data-testid="stExpander"] summary:hover,
+html body .stApp [data-testid="stExpander"] details > summary {
+  background:linear-gradient(110deg,#1a3155,#142442) !important;
+  color:#f5f8ff !important;
+  -webkit-text-fill-color:#f5f8ff !important;
+  border-radius:12px !important;
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stExpander"] summary *,
+html body .stApp [data-testid="stExpander"] summary p,
+html body .stApp [data-testid="stExpander"] summary span,
+html body .stApp [data-testid="stExpander"] summary svg {
+  color:#f5f8ff !important;
+  fill:#f5f8ff !important;
+  -webkit-text-fill-color:#f5f8ff !important;
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stExpander"] [data-testid="stExpanderDetails"],
+html body .stApp [data-testid="stExpander"] details > div {
+  background:#101d36 !important;
+  color:#eaf2ff !important;
+  border-top:1px solid #344f7e !important;
+}
+/* Richer, slow-moving ambient background on every page; content remains above it */
+.stApp::after {
+  content:"";
+  position:fixed;
+  inset:-18%;
+  z-index:0;
+  pointer-events:none;
+  opacity:.34;
+  background:
+    radial-gradient(ellipse at 18% 28%,rgba(54,126,255,.19),transparent 34%),
+    radial-gradient(ellipse at 82% 22%,rgba(0,221,210,.13),transparent 31%),
+    radial-gradient(ellipse at 65% 82%,rgba(135,82,255,.16),transparent 36%),
+    linear-gradient(120deg,transparent 35%,rgba(87,184,255,.035) 50%,transparent 65%);
+  background-size:130% 130%,120% 120%,140% 140%,200% 100%;
+  animation:flAmbientAurora 28s ease-in-out infinite alternate;
+}
+@keyframes flAmbientAurora {
+  0% { transform:translate3d(-1.5%,0,0) scale(1); filter:hue-rotate(0deg); }
+  50% { transform:translate3d(1.5%,-1%,0) scale(1.035); }
+  100% { transform:translate3d(-.5%,1.5%,0) scale(1.02); filter:hue-rotate(18deg); }
+}
+/* Keep the animation behind all app content and make it subtle on smaller screens */
+@media (max-width:768px) {
+  .stApp::after { opacity:.22; animation-duration:36s; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .stApp::after { animation:none !important; }
+}
+
 </style>
 """, unsafe_allow_html=True)
 
