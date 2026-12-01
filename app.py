@@ -107,8 +107,8 @@ def _fl_plotly_chart(figure_or_data, *args, **kwargs):
         if hasattr(fig, "update_layout"):
             fig.update_layout(
                 template="plotly_dark",
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(10,20,40,0.42)",
+                paper_bgcolor="#0B1728",
+                plot_bgcolor="#10213D",
                 font=dict(family="Be Vietnam Pro, sans-serif", color="#DCEAFF", size=12),
                 title=dict(font=dict(color="#F4F8FF", size=17), x=0.02, xanchor="left"),
                 legend=dict(font=dict(color="#DCEAFF")),
@@ -136,11 +136,77 @@ def _fl_plotly_chart(figure_or_data, *args, **kwargs):
     except Exception:
         return _FL_ORIGINAL_PLOTLY_CHART(figure_or_data, *args, **kwargs)
 
+
+def _fl_render_html_table(data, *, hide_index=False):
+    """Render read-only data tables with deterministic dark styling inside the table markup."""
+    if isinstance(data, _PandasStyler):
+        styler = data
+    elif isinstance(data, pd.DataFrame):
+        styler = data.style
+    else:
+        return False
+    try:
+        if hide_index:
+            styler = styler.hide(axis="index")
+        styler = styler.set_table_attributes('class="fl-data-table"')
+        styler = styler.set_table_styles([
+            {"selector": "table", "props": [
+                ("width", "100%"), ("border-collapse", "separate"),
+                ("border-spacing", "0"), ("background-color", "#101D36"),
+                ("color", "#EAF2FF"), ("border", "1px solid #3A5685"),
+                ("border-radius", "13px"), ("overflow", "hidden"),
+                ("font-family", "Be Vietnam Pro, sans-serif"),
+                ("font-size", "13px")
+            ]},
+            {"selector": "thead th", "props": [
+                ("background-color", "#1C3154"), ("color", "#F4F8FF"),
+                ("font-weight", "700"), ("padding", "12px 14px"),
+                ("border-bottom", "1px solid #3A5685"), ("text-align", "left")
+            ]},
+            {"selector": "tbody th", "props": [
+                ("background-color", "#142442"), ("color", "#DCEAFF"),
+                ("font-weight", "600"), ("padding", "10px 14px"),
+                ("border-bottom", "1px solid rgba(91,119,163,.28)")
+            ]},
+            {"selector": "tbody td", "props": [
+                ("background-color", "#101D36"), ("color", "#EAF2FF"),
+                ("padding", "10px 14px"),
+                ("border-bottom", "1px solid rgba(91,119,163,.28)")
+            ]},
+            {"selector": "tbody tr:nth-child(even) td", "props": [
+                ("background-color", "#172A49")
+            ]},
+            {"selector": "tbody tr:hover td", "props": [
+                ("background-color", "#24436E"), ("color", "#FFFFFF")
+            ]}
+        ], overwrite=True)
+        html_table = styler.to_html()
+        st.markdown(
+            '<div class="fl-table-scroll">' + html_table + '</div>',
+            unsafe_allow_html=True
+        )
+        return True
+    except Exception:
+        return False
+
 def _fl_dataframe(data=None, *args, **kwargs):
-    return _FL_ORIGINAL_DATAFRAME(_fl_style_dataframe(data), *args, **kwargs)
+    # Data tables in FINANCELIFE are reports, not data editors. Render with a
+    # deterministic theme so Streamlit's embedded grid cannot fall back to white.
+    hide_index = bool(kwargs.pop("hide_index", False))
+    kwargs.pop("use_container_width", None)
+    kwargs.pop("width", None)
+    kwargs.pop("height", None)
+    kwargs.pop("column_config", None)
+    kwargs.pop("disabled", None)
+    kwargs.pop("key", None)
+    if _fl_render_html_table(data, hide_index=hide_index):
+        return None
+    return _FL_ORIGINAL_DATAFRAME(data, *args, **kwargs)
 
 def _fl_table(data=None, *args, **kwargs):
-    return _FL_ORIGINAL_TABLE(_fl_style_dataframe(data), *args, **kwargs)
+    if _fl_render_html_table(data, hide_index=False):
+        return None
+    return _FL_ORIGINAL_TABLE(data, *args, **kwargs)
 
 st.plotly_chart = _fl_plotly_chart
 st.dataframe = _fl_dataframe
@@ -1718,6 +1784,66 @@ html body .stApp [data-testid="stExpander"] summary * {color:#EDF4FF !important;
 .fl-empty-state {
   border:1px dashed #5575A8;background:rgba(22,42,73,.68);
   color:#DCEAFF;border-radius:14px;padding:18px 20px;text-align:center;
+}
+
+
+/* =========================================================
+   V6 FINAL VISUAL OVERRIDES — consistent tables + chart canvas
+   ========================================================= */
+html, body, .stApp, [data-testid="stAppViewContainer"] {
+  background:#081326 !important;
+  color:#EDF4FF !important;
+}
+html body .stApp [data-testid="stPlotlyChart"],
+html body .stApp [data-testid="stPlotlyChart"] > div,
+html body .stApp [data-testid="stPlotlyChart"] .js-plotly-plot,
+html body .stApp [data-testid="stPlotlyChart"] .plot-container,
+html body .stApp [data-testid="stPlotlyChart"] .svg-container {
+  background:#0B1728 !important;
+  background-color:#0B1728 !important;
+}
+html body .stApp .fl-table-scroll {
+  width:100% !important;
+  overflow-x:auto !important;
+  border:1px solid #3A5685 !important;
+  border-radius:13px !important;
+  background:#101D36 !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.16) !important;
+  margin:6px 0 14px !important;
+}
+html body .stApp .fl-table-scroll table,
+html body .stApp table.fl-data-table {
+  width:100% !important;
+  min-width:520px !important;
+  border-collapse:separate !important;
+  border-spacing:0 !important;
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+}
+html body .stApp .fl-table-scroll thead th {
+  background:#1C3154 !important;
+  color:#F4F8FF !important;
+  font-weight:700 !important;
+  padding:12px 14px !important;
+  border-bottom:1px solid #3A5685 !important;
+}
+html body .stApp .fl-table-scroll tbody td,
+html body .stApp .fl-table-scroll tbody th {
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+  padding:10px 14px !important;
+  border-bottom:1px solid rgba(91,119,163,.28) !important;
+}
+html body .stApp .fl-table-scroll tbody tr:nth-child(even) td {
+  background:#172A49 !important;
+}
+html body .stApp .fl-table-scroll tbody tr:hover td {
+  background:#24436E !important;
+  color:#FFFFFF !important;
+}
+html body .stApp .fl-table-scroll table * {
+  opacity:1 !important;
+  -webkit-text-fill-color:currentColor !important;
 }
 
 </style>
@@ -4159,7 +4285,7 @@ elif page == "🔮 Cashflow Forecast":
                 hovertemplate="%{x}<br>Số dư dự kiến: %{y:,.0f} đ<extra></extra>"
             )
             st.plotly_chart(fig, use_container_width=True)
-        with st.expander("Xem bảng dự báo chi tiết", expanded=True):
+        with st.expander("Xem bảng dự báo chi tiết", expanded=False):
             st.dataframe(fdf.style.format({c:"{:,.0f} đ" for c in fdf.columns if c!="Tháng"}),use_container_width=True,hide_index=True)
         st.download_button("Tải dự báo CSV",fdf.to_csv(index=False).encode("utf-8-sig"),"financelife_cashflow_forecast.csv","text/csv")
     except Exception as exc: notify_error("Không dự báo được dòng tiền",exc)
