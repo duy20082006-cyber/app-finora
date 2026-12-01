@@ -102,6 +102,32 @@ input,textarea,[data-baseweb="select"]>div {background-color:#101d3a!important;c
 .neon-value {font-size:27px;font-weight:800;color:#fff;}
 .neon-glow {text-shadow:0 0 18px rgba(77,206,255,.5);}
 
+
+/* PROFILE ACCESS - HIGH CONTRAST + FINANCIAL MOTION */
+.profile-access-hero{position:relative;overflow:hidden;isolation:isolate;min-height:220px;padding:30px 34px;margin:8px 0 26px;border-radius:24px;border:1px solid rgba(123,151,255,.62);background:linear-gradient(112deg,#101b43 0%,#1d3470 48%,#087f91 100%);box-shadow:0 18px 55px rgba(0,0,0,.28),0 0 35px rgba(50,160,255,.12)}
+.profile-access-hero:before{content:"";position:absolute;inset:-40%;background:repeating-linear-gradient(115deg,transparent 0 38px,rgba(255,255,255,.035) 39px 40px);transform:translateX(-18%);animation:marketSweep 15s linear infinite;z-index:-1}
+.profile-access-hero:after{content:"";position:absolute;width:380px;height:380px;right:-75px;top:-205px;border:1px solid rgba(118,232,255,.28);border-radius:50%;box-shadow:0 0 0 24px rgba(118,232,255,.035),0 0 0 52px rgba(118,232,255,.025);animation:orbitPulse 5s ease-in-out infinite}
+.profile-access-hero h1{color:#fff!important;font-size:clamp(30px,3.3vw,43px)!important;font-weight:800!important;letter-spacing:-1px;margin:0 0 8px!important;text-shadow:0 4px 22px rgba(0,0,0,.25)}
+.profile-access-hero .eyebrow{color:#a9f0ff;font-size:11px;letter-spacing:2.2px;font-weight:800;margin-bottom:12px}
+.profile-access-hero .lead{color:#f0f7ff!important;font-size:15px;line-height:1.7;max-width:690px;margin:0}
+.profile-access-hero .hero-bottom{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
+.profile-access-hero .hero-pill{border:1px solid rgba(213,236,255,.3);background:rgba(7,18,47,.28);color:#f3f8ff;padding:7px 11px;border-radius:999px;font-size:11px;font-weight:700;backdrop-filter:blur(8px)}
+.profile-access-hero .sparkline{position:absolute;right:35px;bottom:24px;width:220px;height:74px;opacity:.9}.profile-access-hero .sparkline svg{width:100%;height:100%;overflow:visible}
+.profile-access-hero .sparkline path{fill:none;stroke:#7df4e3;stroke-width:3;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;animation:drawTrend 3.5s ease forwards,trendGlow 2.8s ease-in-out 3.5s infinite alternate}
+.profile-access-hero .coin{position:absolute;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#fff4c8;border:1px solid rgba(255,230,153,.75);background:linear-gradient(145deg,rgba(255,216,105,.28),rgba(171,111,24,.12));box-shadow:inset 0 0 12px rgba(255,232,157,.2),0 0 22px rgba(255,210,90,.14)}
+.profile-access-hero .coin.one{width:43px;height:43px;right:26%;top:24px;animation:floatCoin 5s ease-in-out infinite}.profile-access-hero .coin.two{width:29px;height:29px;right:17%;top:92px;font-size:12px;animation:floatCoin 6s ease-in-out -2s infinite}.profile-access-hero .coin.three{width:22px;height:22px;right:34%;top:112px;font-size:10px;animation:floatCoin 4.5s ease-in-out -1s infinite}
+@keyframes marketSweep{to{transform:translateX(18%)}}@keyframes orbitPulse{0%,100%{transform:scale(.96);opacity:.55}50%{transform:scale(1.04);opacity:1}}@keyframes floatCoin{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-13px) rotate(9deg)}}@keyframes drawTrend{to{stroke-dashoffset:0}}@keyframes trendGlow{from{filter:drop-shadow(0 0 2px #7df4e3)}to{filter:drop-shadow(0 0 9px #7df4e3)}}
+@media(prefers-reduced-motion:reduce){.profile-access-hero:before,.profile-access-hero:after,.profile-access-hero .coin,.profile-access-hero .sparkline path{animation:none!important}}
+.st-key-profile_access_layout{position:relative}.st-key-profile_access_layout h3{color:#f4f8ff!important;font-weight:800!important}.st-key-profile_access_layout p,.st-key-profile_access_layout li{color:#e5efff!important}
+.st-key-profile_access_layout [data-testid="stCaptionContainer"] p{color:#c5d5ef!important;opacity:1!important}.st-key-profile_access_layout [data-testid="stRadio"] label,.st-key-profile_access_layout [data-testid="stRadio"] p,.st-key-profile_access_layout [data-testid="stWidgetLabel"] p{color:#f3f7ff!important;opacity:1!important}
+.st-key-profile_access_layout [data-testid="stForm"]{background:linear-gradient(145deg,rgba(24,40,78,.98),rgba(12,24,51,.98))!important;border:1px solid #49669e!important;border-radius:19px!important;box-shadow:0 16px 38px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.05);padding:22px!important}
+.st-key-profile_access_layout [data-testid="stTextInput"] label,.st-key-profile_access_layout [data-testid="stTextInput"] label p{color:#f3f7ff!important;font-weight:700!important;opacity:1!important}.st-key-profile_access_layout input{background:#0b1732!important;color:#fff!important;border:1px solid #5874aa!important}.st-key-profile_access_layout input::placeholder{color:#9eb0d0!important;opacity:1!important}
+.st-key-profile_access_layout [data-testid="stFormSubmitButton"] button{background:linear-gradient(105deg,#7656ef,#287fe8)!important;color:white!important;border:1px solid #9d91ff!important;border-radius:12px!important;min-height:46px!important;box-shadow:0 7px 22px rgba(83,102,255,.24);transition:transform .2s,box-shadow .2s}.st-key-profile_access_layout [data-testid="stFormSubmitButton"] button:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(83,150,255,.4)}
+.st-key-profile_access_layout [data-testid="stRadio"] [role="radiogroup"]{gap:12px}.st-key-profile_access_layout [data-testid="stExpander"]{background:rgba(16,29,58,.88)!important;border:1px solid #405b8d!important}.st-key-profile_access_layout [data-testid="stExpander"] summary,.st-key-profile_access_layout [data-testid="stExpander"] summary p{color:#f1f6ff!important}
+.profile-intro-card{background:linear-gradient(145deg,rgba(24,42,82,.84),rgba(11,24,52,.9));border:1px solid #3d578b;border-radius:18px;padding:20px 22px;margin:2px 0 14px;box-shadow:0 12px 30px rgba(0,0,0,.18)}.profile-intro-card h3{margin:0 0 12px;color:#fff;font-size:21px}.profile-intro-card .intro-item{display:flex;align-items:flex-start;gap:10px;color:#e8f2ff;margin:10px 0;font-size:14px;line-height:1.55}.profile-intro-card .intro-icon{width:27px;height:27px;flex:0 0 27px;display:grid;place-items:center;border-radius:9px;background:rgba(78,151,255,.16);border:1px solid rgba(116,184,255,.25)}
+.profile-info-note{background:rgba(39,117,177,.16);border:1px solid rgba(103,184,255,.38);border-radius:13px;padding:13px 15px;color:#e8f4ff;font-size:13px;line-height:1.6;margin:12px 0}.profile-small-note{color:#c5d5ef;font-size:12px;line-height:1.65;margin-top:11px}
+@media(max-width:800px){.profile-access-hero{padding:24px 21px;min-height:235px}.profile-access-hero .sparkline{right:14px;bottom:12px;width:145px;opacity:.5}.profile-access-hero .coin.one{right:18%;top:20px}.profile-access-hero .coin.two{right:9%;top:88px}}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -1088,64 +1114,67 @@ def ensure_database_schema_once():
 # PERSONAL PROFILE ACCESS (NO REGULAR EMAIL/PASSWORD LOGIN)
 # =========================================================
 def profile_access_screen():
-    st.markdown("""
-    <div class="hero">
-      <h1>FINANCELIFE 3.2</h1>
-      <p>ỨNG DỤNG QUẢN LÝ TÀI CHÍNH CÁ NHÂN</p>
-      <p>Tự ghi nhận thông tin ở từng mục – hệ thống tự tính toán và tạo báo cáo riêng cho bạn.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    left, right = st.columns([1.05, .95], gap="large")
-    with left:
-        st.markdown("### Quản lý tài chính theo từng hồ sơ")
+    with st.container(key="profile_access_layout"):
         st.markdown("""
-        - 💰 Tự nhập thu nhập và chi tiêu của bạn.
-        - 📊 Đặt ngân sách và xem danh mục nào đang vượt mức.
-        - 🎯 Khai báo mục tiêu tiết kiệm, theo dõi tiến độ.
-        - 📈 Xem báo cáo được tính từ chính dữ liệu bạn đã nhập.
-        """)
-        st.info("Không cần đăng nhập email hoặc mật khẩu. Mỗi người tạo hồ sơ một lần và được cấp mã truy cập riêng.")
-        st.markdown("**Bạn chưa có mã hồ sơ?** Chọn **Tạo hồ sơ mới**, nhập tên rồi nhấn **Tạo hồ sơ cá nhân**. FINANCELIFE sẽ tạo mã và hiển thị ngay sau đó để bạn sao chép/lưu lại.")
-        st.caption("Mã có dạng FL-ABCD-EFGH-JKLM-NPQR. Mã FL-XXXX-XXXX-XXXX-XXXX chỉ là ký hiệu minh họa, không thể dùng để mở hồ sơ.")
-        st.caption("Nếu đã mở hồ sơ nhưng lỡ mất mã, bạn có thể cấp lại mã mới trong thanh bên khi đang ở trong hồ sơ.")
-    with right:
-        mode = st.radio("Bạn muốn làm gì?", ["Tạo hồ sơ mới", "Mở hồ sơ đã có"], horizontal=True, key="profile_access_mode")
-        if mode == "Tạo hồ sơ mới":
-            with st.form("create_personal_profile_form"):
-                name = st.text_input("Tên hồ sơ", placeholder="Ví dụ: Nguyễn Minh Anh")
-                submitted = st.form_submit_button("Tạo hồ sơ cá nhân", type="primary", use_container_width=True)
-            if submitted:
-                try:
-                    user, code = create_personal_profile(name)
-                    _activate_profile(user, code)
-                except Exception as exc:
-                    notify_error("Không tạo được hồ sơ", exc)
-        else:
-            with st.form("open_personal_profile_form"):
-                code = st.text_input("Mã hồ sơ cá nhân", placeholder="Dán mã FL được cấp khi tạo hồ sơ", help="Mã thật được hiển thị một lần sau khi bạn tạo hồ sơ. Không nhập chuỗi X làm ví dụ.")
-                submitted = st.form_submit_button("Mở hồ sơ", type="primary", use_container_width=True)
-            if submitted:
-                try:
-                    user = open_personal_profile(code)
-                    if user:
-                        _activate_profile(user)
-                    else:
-                        st.error("Không tìm thấy hồ sơ. Hãy kiểm tra lại mã bạn đã nhập.")
-                except Exception as exc:
-                    st.error(str(exc))
-
-        with st.expander("Tôi đã dùng FINANCELIFE phiên bản email/mật khẩu trước đây"):
-            st.caption("Chỉ cần thực hiện một lần để chuyển dữ liệu cũ sang mã hồ sơ. Các giao dịch và mục tiêu hiện có sẽ được giữ nguyên.")
-            with st.form("legacy_account_migration_form"):
-                old_email = st.text_input("Email tài khoản cũ", key="legacy_email")
-                old_password = st.text_input("Mật khẩu cũ", type="password", key="legacy_password")
-                migrate = st.form_submit_button("Chuyển tài khoản cũ sang mã hồ sơ", use_container_width=True)
-            if migrate:
-                try:
-                    user, code = migrate_legacy_account_to_profile(old_email, old_password)
-                    _activate_profile(user, code)
-                except Exception as exc:
-                    st.error(str(exc))
+        <div class="profile-access-hero">
+          <div class="eyebrow">SMART PERSONAL FINANCE • YOUR MONEY, YOUR PLAN</div>
+          <h1>FINANCELIFE 3.2</h1>
+          <p class="lead">Quản lý dòng tiền, xây dựng mục tiêu và đưa ra quyết định tài chính tốt hơn — tất cả trong một không gian cá nhân.</p>
+          <div class="hero-bottom"><span class="hero-pill">✦ Theo dõi thu – chi</span><span class="hero-pill">↗ Phân tích dòng tiền</span><span class="hero-pill">◎ Lập kế hoạch cá nhân</span></div>
+          <div class="coin one">₫</div><div class="coin two">↗</div><div class="coin three">+</div>
+          <div class="sparkline"><svg viewBox="0 0 220 74" aria-hidden="true"><path d="M4 61 L29 52 L48 56 L72 35 L91 42 L116 23 L137 31 L162 13 L183 20 L214 3"/></svg></div>
+        </div>
+        """, unsafe_allow_html=True)
+        left,right=st.columns([1.04,.96],gap="large")
+        with left:
+            st.markdown("""
+            <div class="profile-intro-card"><h3>✨ Tài chính cá nhân, rõ ràng hơn mỗi ngày</h3>
+            <div class="intro-item"><span class="intro-icon">💰</span><span><b>Ghi nhận thu nhập và chi tiêu</b><br>Biết tiền đến từ đâu và đang được sử dụng như thế nào.</span></div>
+            <div class="intro-item"><span class="intro-icon">📊</span><span><b>Kiểm soát ngân sách</b><br>Theo dõi hạn mức và nhận biết danh mục có nguy cơ vượt chi.</span></div>
+            <div class="intro-item"><span class="intro-icon">🎯</span><span><b>Tiến gần mục tiêu</b><br>Lập kế hoạch tiết kiệm, theo dõi tiến độ và ưu tiên mục tiêu.</span></div>
+            <div class="intro-item"><span class="intro-icon">📈</span><span><b>Hiểu sức khỏe tài chính</b><br>Xem báo cáo, dự báo dòng tiền và nhận gợi ý điều chỉnh.</span></div></div>
+            <div class="profile-info-note">🔐 <b>Riêng tư theo từng hồ sơ:</b> Không cần email hoặc mật khẩu. Mỗi hồ sơ có một mã truy cập riêng; hãy giữ mã này an toàn và không chia sẻ.</div>
+            <div class="profile-small-note">Bắt đầu bằng cách tạo hồ sơ mới. FINANCELIFE sẽ cấp mã truy cập để bạn lưu lại và dùng cho những lần sau.</div>
+            """,unsafe_allow_html=True)
+        with right:
+            st.markdown("### Bắt đầu sử dụng")
+            st.caption("Chọn một thao tác bên dưới để tiếp tục.")
+            mode=st.radio("Bạn muốn làm gì?",["Tạo hồ sơ mới","Mở hồ sơ đã có"],horizontal=True,key="profile_access_mode")
+            if mode=="Tạo hồ sơ mới":
+                with st.form("create_personal_profile_form"):
+                    st.markdown("**Tạo không gian tài chính cá nhân**")
+                    name=st.text_input("Tên hồ sơ",placeholder="Ví dụ: Nguyễn Minh Anh")
+                    st.caption("Bạn có thể dùng tên thật hoặc tên gọi riêng.")
+                    submitted=st.form_submit_button("✦  Tạo hồ sơ cá nhân",type="primary",use_container_width=True)
+                if submitted:
+                    try:
+                        user,code=create_personal_profile(name)
+                        _activate_profile(user,code)
+                    except Exception as exc:
+                        notify_error("Không tạo được hồ sơ",exc)
+            else:
+                with st.form("open_personal_profile_form"):
+                    st.markdown("**Chào mừng bạn quay trở lại**")
+                    code=st.text_input("Mã hồ sơ cá nhân",placeholder="Ví dụ: FL-ABCD-EFGH-JKLM-NPQR",help="Nhập mã thật được cấp khi tạo hồ sơ. Không nhập mã minh họa.")
+                    submitted=st.form_submit_button("↗  Mở hồ sơ của tôi",type="primary",use_container_width=True)
+                if submitted:
+                    try:
+                        user=open_personal_profile(code)
+                        if user:_activate_profile(user)
+                        else:st.error("Không tìm thấy hồ sơ. Hãy kiểm tra lại mã bạn đã nhập.")
+                    except Exception as exc:st.error(str(exc))
+            with st.expander("Tôi đã dùng FINANCELIFE phiên bản email/mật khẩu trước đây"):
+                st.caption("Chuyển tài khoản cũ sang mã hồ sơ. Thực hiện một lần; dữ liệu cũ sẽ được giữ theo quy trình chuyển đổi.")
+                with st.form("legacy_account_migration_form"):
+                    old_email=st.text_input("Email tài khoản cũ",key="legacy_email")
+                    old_password=st.text_input("Mật khẩu cũ",type="password",key="legacy_password")
+                    migrate=st.form_submit_button("Chuyển tài khoản cũ sang mã hồ sơ",use_container_width=True)
+                if migrate:
+                    try:
+                        user,code=migrate_legacy_account_to_profile(old_email,old_password)
+                        _activate_profile(user,code)
+                    except Exception as exc:st.error(str(exc))
+            st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
 try:
