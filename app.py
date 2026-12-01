@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 from io import BytesIO
 
 import pandas as pd
+from pandas.io.formats.style import Styler as _PandasStyler
 import plotly.express as px
 import plotly.io as pio
 import streamlit as st
@@ -34,6 +35,117 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+# =========================================================
+# GLOBAL RENDERING NORMALIZER — V5
+# Force every Plotly chart and dataframe to use the same
+# dark fintech visual system, including Pandas Styler tables.
+# =========================================================
+_FL_ORIGINAL_PLOTLY_CHART = st.plotly_chart
+_FL_ORIGINAL_DATAFRAME = st.dataframe
+_FL_ORIGINAL_TABLE = st.table
+
+def _fl_style_dataframe(data):
+    """Apply readable navy styling while preserving existing Styler formats."""
+    header_bg = "#1C3154"
+    body_bg = "#101D36"
+    alt_bg = "#142442"
+    border = "#344D78"
+    text = "#EAF2FF"
+    muted = "#C4D4EC"
+    if isinstance(data, _PandasStyler):
+        styler = data
+    elif isinstance(data, pd.DataFrame):
+        styler = data.style
+    else:
+        return data
+    try:
+        styler = styler.set_table_styles([
+            {"selector": "table", "props": [
+                ("background-color", body_bg), ("color", text),
+                ("border-collapse", "separate"), ("border-spacing", "0"),
+                ("border", f"1px solid {border}"), ("border-radius", "12px"),
+                ("overflow", "hidden"), ("width", "100%"),
+                ("font-family", "Be Vietnam Pro, sans-serif"),
+                ("font-size", "13px")
+            ]},
+            {"selector": "thead th", "props": [
+                ("background-color", header_bg), ("color", "#F4F8FF"),
+                ("font-weight", "700"), ("padding", "12px 14px"),
+                ("border-bottom", f"1px solid {border}"),
+                ("text-align", "left")
+            ]},
+            {"selector": "tbody td", "props": [
+                ("background-color", body_bg), ("color", text),
+                ("padding", "10px 14px"),
+                ("border-bottom", f"1px solid rgba(91,119,163,.25)")
+            ]},
+            {"selector": "tbody tr:nth-child(even) td", "props": [
+                ("background-color", alt_bg)
+            ]},
+            {"selector": "tbody tr:hover td", "props": [
+                ("background-color", "#20385F"), ("color", "#FFFFFF")
+            ]},
+            {"selector": "caption", "props": [
+                ("caption-side", "top"), ("color", muted),
+                ("font-weight", "600"), ("padding", "8px 0")
+            ]}
+        ], overwrite=False)
+        styler = styler.set_properties(**{
+            "color": text,
+            "border-color": border,
+        })
+        return styler
+    except Exception:
+        return data
+
+def _fl_plotly_chart(figure_or_data, *args, **kwargs):
+    """Apply consistent transparent dark styling to all Plotly figures."""
+    try:
+        fig = figure_or_data
+        if hasattr(fig, "update_layout"):
+            fig.update_layout(
+                template="plotly_dark",
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(10,20,40,0.42)",
+                font=dict(family="Be Vietnam Pro, sans-serif", color="#DCEAFF", size=12),
+                title=dict(font=dict(color="#F4F8FF", size=17), x=0.02, xanchor="left"),
+                legend=dict(font=dict(color="#DCEAFF")),
+                margin=dict(l=18, r=18, t=58, b=28),
+                hoverlabel=dict(
+                    bgcolor="#172B4B", bordercolor="#5B83BD",
+                    font=dict(color="#FFFFFF", family="Be Vietnam Pro, sans-serif")
+                ),
+            )
+            fig.update_xaxes(
+                showgrid=True, gridcolor="rgba(133,164,210,.16)",
+                zerolinecolor="rgba(133,164,210,.28)",
+                linecolor="rgba(133,164,210,.35)",
+                tickfont=dict(color="#BFD1EA"),
+                title_font=dict(color="#DCEAFF")
+            )
+            fig.update_yaxes(
+                showgrid=True, gridcolor="rgba(133,164,210,.16)",
+                zerolinecolor="rgba(133,164,210,.28)",
+                linecolor="rgba(133,164,210,.35)",
+                tickfont=dict(color="#BFD1EA"),
+                title_font=dict(color="#DCEAFF")
+            )
+        return _FL_ORIGINAL_PLOTLY_CHART(fig, *args, **kwargs)
+    except Exception:
+        return _FL_ORIGINAL_PLOTLY_CHART(figure_or_data, *args, **kwargs)
+
+def _fl_dataframe(data=None, *args, **kwargs):
+    return _FL_ORIGINAL_DATAFRAME(_fl_style_dataframe(data), *args, **kwargs)
+
+def _fl_table(data=None, *args, **kwargs):
+    return _FL_ORIGINAL_TABLE(_fl_style_dataframe(data), *args, **kwargs)
+
+st.plotly_chart = _fl_plotly_chart
+st.dataframe = _fl_dataframe
+st.table = _fl_table
+
 
 st.markdown("""
 <style>
@@ -1300,6 +1412,312 @@ html body .stApp [data-testid="stForm"]:hover {
     animation-iteration-count:1 !important;
     transition-duration:.01ms !important;
   }
+}
+
+
+/* =========================================================
+   V4 HOTFIX — STREAMLIT 1.67 DATE PICKER PORTAL + MOTION
+   The calendar popup is portalled outside the date widget in
+   some Streamlit/BaseWeb builds, so selectors intentionally
+   target body-level BaseWeb elements, not only .stApp.
+   ========================================================= */
+
+/* Date field itself: hard override all nested BaseWeb surfaces. */
+html body div[data-testid="stDateInput"],
+html body div[data-testid="stDateInput"] [data-baseweb="input"],
+html body div[data-testid="stDateInput"] [data-baseweb="input"] > div,
+html body div[data-testid="stDateInput"] [data-baseweb="input"] > div > div,
+html body div[data-testid="stDateInput"] [data-baseweb="input"] input {
+  background:#101F3C !important;
+  background-color:#101F3C !important;
+  color:#F7FAFF !important;
+  -webkit-text-fill-color:#F7FAFF !important;
+  opacity:1 !important;
+}
+html body div[data-testid="stDateInput"] input::placeholder {
+  color:#B9CBE4 !important;
+  -webkit-text-fill-color:#B9CBE4 !important;
+  opacity:1 !important;
+}
+html body div[data-testid="stDateInput"] [data-baseweb="input"] > div {
+  border:1px solid #6D91C4 !important;
+  border-radius:10px !important;
+  box-shadow:0 0 0 1px rgba(91,185,230,.08) !important;
+}
+html body div[data-testid="stDateInput"] button {
+  background:#1B355B !important;
+  color:#F7FAFF !important;
+  border-left:1px solid #6D91C4 !important;
+}
+html body div[data-testid="stDateInput"] button svg {
+  color:#DFF6FF !important;
+  fill:#DFF6FF !important;
+}
+
+/* Calendar popover is often rendered in a portal at document body level.
+   Give the popup a dark panel and force readable contrast on every label. */
+html body [data-baseweb="popover"],
+html body [data-baseweb="popover"] > div,
+html body [data-baseweb="popover"] [data-baseweb="calendar"],
+html body [data-baseweb="calendar"],
+html body [data-baseweb="datepicker"],
+html body [role="dialog"] [data-baseweb="calendar"] {
+  background:#132442 !important;
+  background-color:#132442 !important;
+  color:#F3F7FF !important;
+  -webkit-text-fill-color:#F3F7FF !important;
+  border-color:#45658F !important;
+}
+html body [data-baseweb="popover"] [data-baseweb="calendar"] *,
+html body [data-baseweb="calendar"] *,
+html body [data-baseweb="datepicker"] * {
+  color:#EAF2FF !important;
+  -webkit-text-fill-color:#EAF2FF !important;
+  opacity:1 !important;
+}
+/* Calendar header, month/year selectors, weekday labels. */
+html body [data-baseweb="calendar"] [role="heading"],
+html body [data-baseweb="calendar"] [role="heading"] *,
+html body [data-baseweb="calendar"] [aria-label*="month"],
+html body [data-baseweb="calendar"] [aria-label*="year"],
+html body [data-baseweb="calendar"] [aria-label*="Month"],
+html body [data-baseweb="calendar"] [aria-label*="Year"] {
+  color:#FFFFFF !important;
+  -webkit-text-fill-color:#FFFFFF !important;
+  font-weight:700 !important;
+}
+html body [data-baseweb="calendar"] button,
+html body [data-baseweb="calendar"] button *,
+html body [data-baseweb="calendar"] [role="button"],
+html body [data-baseweb="calendar"] [role="button"] * {
+  background:transparent !important;
+  color:#DCEBFF !important;
+  -webkit-text-fill-color:#DCEBFF !important;
+}
+html body [data-baseweb="calendar"] button:hover,
+html body [data-baseweb="calendar"] [role="button"]:hover {
+  background:#294A77 !important;
+  color:#FFFFFF !important;
+  -webkit-text-fill-color:#FFFFFF !important;
+  border-radius:8px !important;
+}
+/* Selected day and current day get distinct but restrained accents. */
+html body [data-baseweb="calendar"] [aria-selected="true"],
+html body [data-baseweb="calendar"] button[aria-pressed="true"] {
+  background:#3979E8 !important;
+  color:#FFFFFF !important;
+  -webkit-text-fill-color:#FFFFFF !important;
+  border-radius:9px !important;
+  font-weight:800 !important;
+}
+html body [data-baseweb="calendar"] [aria-current="date"] {
+  color:#75E5FF !important;
+  -webkit-text-fill-color:#75E5FF !important;
+  font-weight:800 !important;
+  box-shadow:inset 0 -2px 0 #75E5FF !important;
+}
+html body [data-baseweb="calendar"] [aria-disabled="true"],
+html body [data-baseweb="calendar"] button:disabled {
+  color:#7185A4 !important;
+  -webkit-text-fill-color:#7185A4 !important;
+  opacity:.72 !important;
+}
+html body [data-baseweb="calendar"] svg {
+  fill:#DCEBFF !important;
+  color:#DCEBFF !important;
+}
+html body [data-baseweb="popover"] {
+  border:1px solid #5576A5 !important;
+  border-radius:14px !important;
+  box-shadow:0 18px 48px rgba(0,0,0,.48) !important;
+  overflow:hidden !important;
+}
+
+/* Make the moving background visibly occupy the whole viewport.
+   Two independent layers: slow gradient drift + floating data points. */
+html body .stApp {
+  min-height:100vh !important;
+  position:relative !important;
+  isolation:isolate !important;
+  background:
+    radial-gradient(ellipse at 12% 18%,rgba(43,119,224,.34),transparent 37%),
+    radial-gradient(ellipse at 86% 18%,rgba(0,190,202,.25),transparent 34%),
+    radial-gradient(ellipse at 62% 88%,rgba(123,91,224,.23),transparent 39%),
+    linear-gradient(128deg,#071326 0%,#0C1C38 38%,#092638 70%,#111735 100%) !important;
+  background-size:220% 220% !important;
+  animation:flV4Aurora 24s ease-in-out infinite alternate !important;
+}
+@keyframes flV4Aurora {
+  0% { background-position:0% 15%; }
+  50% { background-position:55% 65%; }
+  100% { background-position:100% 20%; }
+}
+html body .stApp::before {
+  content:"" !important;
+  position:fixed !important;
+  inset:0 !important;
+  z-index:0 !important;
+  pointer-events:none !important;
+  opacity:.5 !important;
+  background-image:
+    radial-gradient(circle,rgba(100,225,255,.95) 0 1.5px,transparent 3px),
+    radial-gradient(circle,rgba(255,213,139,.82) 0 1.4px,transparent 3px),
+    radial-gradient(circle,rgba(167,145,255,.8) 0 1.6px,transparent 3.2px),
+    repeating-linear-gradient(120deg,transparent 0 112px,rgba(130,181,245,.045) 113px 114px);
+  background-size:310px 270px,430px 370px,570px 490px,auto;
+  background-position:0 0,110px 90px,220px 160px,0 0;
+  animation:flV4DataParticles 34s linear infinite !important;
+}
+@keyframes flV4DataParticles {
+  from { background-position:0 0,110px 90px,220px 160px,0 0; }
+  to { background-position:190px -130px,-120px 210px,300px -160px,0 0; }
+}
+html body .stApp::after {
+  content:"" !important;
+  position:fixed !important;
+  width:42vw !important;
+  height:42vw !important;
+  min-width:260px !important;
+  min-height:260px !important;
+  right:-15vw !important;
+  top:18vh !important;
+  z-index:0 !important;
+  pointer-events:none !important;
+  border-radius:50% !important;
+  background:radial-gradient(circle,rgba(27,179,213,.10) 0%,rgba(73,115,222,.045) 42%,transparent 70%) !important;
+  filter:blur(8px) !important;
+  animation:flV4Glow 19s ease-in-out infinite alternate !important;
+}
+@keyframes flV4Glow {
+  from { transform:translate3d(0,20px,0) scale(.88); opacity:.55; }
+  to { transform:translate3d(-18vw,-24px,0) scale(1.12); opacity:1; }
+}
+/* Keep all interactive app content above ambient layers. */
+html body [data-testid="stAppViewContainer"] > .main,
+html body [data-testid="stSidebar"],
+html body [data-testid="stHeader"],
+html body [data-testid="stToolbar"] {
+  position:relative !important;
+  z-index:1 !important;
+}
+/* Subtle entrance/hover motion for cards and action buttons. */
+html body .stApp [data-testid="stMetric"],
+html body .stApp [data-testid="stForm"],
+html body .stApp [data-testid="stVerticalBlockBorderWrapper"] {
+  transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease !important;
+}
+html body .stApp [data-testid="stMetric"]:hover,
+html body .stApp [data-testid="stVerticalBlockBorderWrapper"]:hover {
+  transform:translateY(-2px) !important;
+  border-color:#5BC9EA !important;
+  box-shadow:0 12px 28px rgba(28,147,211,.13) !important;
+}
+html body .stApp button[kind="primary"]:hover,
+html body .stApp button[data-testid="baseButton-primary"]:hover {
+  filter:brightness(1.12) !important;
+  transform:translateY(-1px) !important;
+}
+@media (prefers-reduced-motion:reduce) {
+  html body .stApp,html body .stApp::before,html body .stApp::after {
+    animation:none !important;
+  }
+  html body .stApp * {
+    transition:none !important;
+  }
+}
+
+
+/* =========================================================
+   V5 — UNIFIED DARK DATA VISUALIZATION & COMPACT LAYOUT
+   ========================================================= */
+html body .stApp,
+html body [data-testid="stAppViewContainer"] {
+  background:
+    radial-gradient(ellipse at 12% 8%,rgba(46,93,173,.22),transparent 38%),
+    radial-gradient(ellipse at 88% 18%,rgba(0,172,190,.13),transparent 34%),
+    linear-gradient(145deg,#071326 0%,#0b1730 55%,#091426 100%) !important;
+  color:#F1F6FF !important;
+}
+/* Plotly iframe/container should never show a white card behind the chart. */
+html body [data-testid="stPlotlyChart"],
+html body [data-testid="stPlotlyChart"] > div,
+html body [data-testid="stPlotlyChart"] iframe {
+  background:transparent !important;
+  border:1px solid rgba(77,111,166,.42) !important;
+  border-radius:15px !important;
+  overflow:hidden !important;
+}
+/* Streamlit data editor/dataframe wrappers. Pandas Styler content is dark too. */
+html body [data-testid="stDataFrame"],
+html body [data-testid="stTable"],
+html body [data-testid="stDataFrame"] > div,
+html body [data-testid="stTable"] > div {
+  background:#101D36 !important;
+  border:1px solid #3A5685 !important;
+  border-radius:13px !important;
+  overflow:hidden !important;
+  color:#EAF2FF !important;
+}
+html body [data-testid="stDataFrame"] *,
+html body [data-testid="stTable"] * {
+  color:#EAF2FF !important;
+}
+html body .stApp iframe[title="st.dataframe"] {
+  color-scheme:dark !important;
+  background:#101D36 !important;
+}
+/* Compact table typography and comfortable row spacing. */
+html body .stApp table {
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+  border-color:#344D78 !important;
+  border-radius:12px !important;
+}
+html body .stApp table th {
+  background:#1C3154 !important;
+  color:#F4F8FF !important;
+  font-weight:700 !important;
+  padding:11px 13px !important;
+}
+html body .stApp table td {
+  background:#101D36 !important;
+  color:#EAF2FF !important;
+  padding:10px 13px !important;
+  border-color:rgba(91,119,163,.28) !important;
+}
+html body .stApp table tr:nth-child(even) td {background:#142442 !important;}
+html body .stApp table tr:hover td {background:#20385F !important;color:#fff !important;}
+/* Reduce text overload: consistent muted helper copy and section spacing. */
+html body .stApp [data-testid="stCaptionContainer"] p,
+html body .stApp small {color:#AFC2DF !important;opacity:1 !important;}
+html body .stApp h1,html body .stApp h2,html body .stApp h3,
+html body .stApp h4 {color:#F3F7FF !important;letter-spacing:-.25px;}
+html body .stApp [data-testid="stAlert"] {
+  background:#142442 !important;
+  border:1px solid #3B5A8A !important;
+  color:#EAF2FF !important;
+}
+html body .stApp [data-testid="stAlert"] * {color:#EAF2FF !important;}
+html body .stApp [data-testid="stExpander"] {
+  background:rgba(17,31,57,.88) !important;
+  border:1px solid #344D78 !important;
+  border-radius:13px !important;
+}
+html body .stApp [data-testid="stExpander"] summary,
+html body .stApp [data-testid="stExpander"] summary * {color:#EDF4FF !important;}
+/* Compact section dividers instead of long blocks of prose. */
+.fl-section-note {
+  color:#B9CBE4;background:rgba(26,48,82,.62);
+  border:1px solid rgba(77,116,171,.42);border-left:3px solid #55CFEF;
+  border-radius:10px;padding:10px 13px;font-size:12px;line-height:1.55;
+  margin:5px 0 14px;
+}
+.fl-table-caption {
+  color:#B9CBE4;font-size:12px;margin:4px 0 8px;
+}
+.fl-empty-state {
+  border:1px dashed #5575A8;background:rgba(22,42,73,.68);
+  color:#DCEAFF;border-radius:14px;padding:18px 20px;text-align:center;
 }
 
 </style>
@@ -3680,9 +4098,11 @@ elif page == "💠 Financial Health Score":
             st.progress(score/100)
         with b:
             st.markdown("#### Các thành phần điểm")
+            st.markdown('<div class="fl-table-caption">Điểm được chia theo 5 nhóm tiêu chí, tổng tối đa 100 điểm.</div>', unsafe_allow_html=True)
             parts = pd.DataFrame([{"Tiêu chí":"Dòng tiền", "Điểm":round(cash_score,1),"Tối đa":30},{"Tiêu chí":"Quỹ dự phòng", "Điểm":round(reserve_score,1),"Tối đa":25},{"Tiêu chí":"Nghĩa vụ nợ", "Điểm":round(debt_score,1),"Tối đa":20},{"Tiêu chí":"Ngân sách", "Điểm":round(budget_score,1),"Tối đa":15},{"Tiêu chí":"Độ đầy đủ dữ liệu", "Điểm":round(data_score,1),"Tối đa":10}])
             st.dataframe(parts, use_container_width=True, hide_index=True)
-        st.caption("Phương pháp: điểm tổng hợp theo trọng số dòng tiền 30%, quỹ dự phòng 25%, nghĩa vụ nợ 20%, ngân sách 15%, độ đầy đủ dữ liệu 10%. Đây là chỉ số tham khảo nội bộ, không phải xếp hạng tín dụng.")
+        with st.expander("Cách tính điểm sức khỏe tài chính"):
+            st.caption("Trọng số: dòng tiền 30%, quỹ dự phòng 25%, nghĩa vụ nợ 20%, ngân sách 15%, độ đầy đủ dữ liệu 10%. Đây là chỉ số tham khảo nội bộ, không phải xếp hạng tín dụng.")
         if reserve_months < 1: st.warning("Quỹ dự phòng đang dưới 1 tháng chi phí thiết yếu. Hãy bổ sung số dư quỹ nếu bạn có nhưng chưa khai báo.")
         if debt_ratio > .35: st.warning("Khoản trả nợ hàng tháng đang chiếm tỷ trọng cao so với thu nhập được dùng để tính.")
         if len(tx_rows) < 5: st.info("Điểm hiện tại có độ tin cậy hạn chế vì bạn chưa có ít nhất 5 giao dịch. Hãy tiếp tục ghi chép để kết quả sát thực tế hơn.")
@@ -3722,8 +4142,25 @@ elif page == "🔮 Cashflow Forecast":
             running += net
             months.append({"Tháng":m,"Thu nhập dự báo":avg_income,"Chi phí dự báo":avg_expense,"Trả nợ":debt_pay,"Dòng tiền ròng":net,"Số dư lũy kế ước tính":running})
         fdf=pd.DataFrame(months)
-        st.plotly_chart(px.line(fdf,x="Tháng",y="Số dư lũy kế ước tính",markers=True,title="Số dư lũy kế dự báo"),use_container_width=True)
-        st.dataframe(fdf.style.format({c:"{:,.0f} đ" for c in fdf.columns if c!="Tháng"}),use_container_width=True,hide_index=True)
+        st.markdown("#### Lộ trình dòng tiền 6 tháng")
+        st.markdown('<div class="fl-section-note">Biểu đồ thể hiện số dư dự kiến sau khi cộng dòng tiền ròng từng tháng. Các con số là ước tính theo dữ liệu hiện có.</div>', unsafe_allow_html=True)
+        if fdf["Số dư lũy kế ước tính"].abs().sum() == 0:
+            st.markdown('<div class="fl-empty-state"><b>Chưa có dữ liệu để tạo đường dự báo có ý nghĩa</b><br/>Hãy khai báo thu nhập, chi phí hoặc ghi nhận giao dịch thực tế. Biểu đồ sẽ tự cập nhật khi có dữ liệu.</div>', unsafe_allow_html=True)
+        else:
+            fig = px.area(
+                fdf, x="Tháng", y="Số dư lũy kế ước tính",
+                markers=True, title="Số dư lũy kế dự báo",
+                line_shape="spline"
+            )
+            fig.update_traces(
+                line=dict(color="#62D9FF", width=3),
+                marker=dict(size=8, color="#9A8CFF", line=dict(color="#EAF6FF", width=1)),
+                fillcolor="rgba(54,151,220,.14)",
+                hovertemplate="%{x}<br>Số dư dự kiến: %{y:,.0f} đ<extra></extra>"
+            )
+            st.plotly_chart(fig, use_container_width=True)
+        with st.expander("Xem bảng dự báo chi tiết", expanded=True):
+            st.dataframe(fdf.style.format({c:"{:,.0f} đ" for c in fdf.columns if c!="Tháng"}),use_container_width=True,hide_index=True)
         st.download_button("Tải dự báo CSV",fdf.to_csv(index=False).encode("utf-8-sig"),"financelife_cashflow_forecast.csv","text/csv")
     except Exception as exc: notify_error("Không dự báo được dòng tiền",exc)
 
