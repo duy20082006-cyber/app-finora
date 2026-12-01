@@ -29,12 +29,43 @@ pio.templates.default = "plotly_dark"
 # =========================================================
 # PAGE CONFIG / THEME
 # =========================================================
+
 st.set_page_config(
     page_title="FINANCELIFE 3.2",
     page_icon="💸",
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+def fl_date_picker(label: str, value: date, key: str) -> date:
+    """Reliable dark date selector built from native selectboxes (no white portal popover)."""
+    import calendar as _calendar
+    st.markdown(f"<div class='fl-date-label'>▦ {html.escape(label)}</div>", unsafe_allow_html=True)
+    today = date.today()
+    years = list(range(today.year - 8, today.year + 16))
+    month_names = ["Tháng 01", "Tháng 02", "Tháng 03", "Tháng 04", "Tháng 05", "Tháng 06",
+                   "Tháng 07", "Tháng 08", "Tháng 09", "Tháng 10", "Tháng 11", "Tháng 12"]
+    c_day, c_month, c_year = st.columns([1, 1.45, 1.25])
+    year_state = f"{key}_year"
+    month_state = f"{key}_month"
+    day_state = f"{key}_day"
+    if year_state not in st.session_state: st.session_state[year_state] = value.year
+    if month_state not in st.session_state: st.session_state[month_state] = value.month
+    if day_state not in st.session_state: st.session_state[day_state] = value.day
+    with c_month:
+        month = st.selectbox("Tháng", list(range(1, 13)), index=list(range(1, 13)).index(st.session_state[month_state]),
+                             format_func=lambda m: month_names[m-1], key=month_state, label_visibility="collapsed")
+    with c_year:
+        year = st.selectbox("Năm", years, index=years.index(st.session_state[year_state]), key=year_state, label_visibility="collapsed")
+    max_day = _calendar.monthrange(year, month)[1]
+    valid_days = list(range(1, max_day + 1))
+    if st.session_state.get(day_state) not in valid_days:
+        st.session_state[day_state] = min(int(st.session_state.get(day_state, value.day)), max_day)
+    with c_day:
+        day_value = st.selectbox("Ngày", valid_days, index=valid_days.index(st.session_state[day_state]),
+                                 format_func=lambda d: f"Ngày {d:02d}", key=day_state, label_visibility="collapsed")
+    return date(int(year), int(month), int(day_value))
 
 
 # =========================================================
@@ -215,6 +246,12 @@ st.table = _fl_table
 
 st.markdown("""
 <style>
+/* Compact, readable replacement date selector (native selectboxes; no portal calendar). */
+.fl-date-label { color:#EAF3FF !important; font-weight:700; font-size:.88rem; margin:0 0 .35rem 0; letter-spacing:.01em; }
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height:42px !important; border-radius:10px !important; }
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"] span,
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"] div { color:#F4F8FF !important; -webkit-text-fill-color:#F4F8FF !important; }
+.stApp [data-baseweb="popover"] [role="option"] { color:#F4F8FF !important; -webkit-text-fill-color:#F4F8FF !important; }
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
 html, body, [class*="css"] {font-family:'Be Vietnam Pro',sans-serif;}
 .stApp {background:#F3F6FA;}
@@ -1978,6 +2015,11 @@ html body .stApp [data-testid="stExpander"] details > div {
   .stApp::after { animation:none !important; }
 }
 
+
+@media (prefers-reduced-motion: reduce) {
+  html body .stApp, html body .stApp::before, html body .stApp::after,
+  html body .stApp * { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -3640,7 +3682,7 @@ elif page in {"💰 Ghi nhận thu nhập", "🧾 Ghi nhận chi tiêu"}:
             amount = st.number_input("Số tiền (VNĐ)", min_value=0.0, value=float(default_amount), step=50000.0, format="%.0f", key=f"tx_amount_{kind}_{form_revision}")
         with c2:
             category = st.selectbox("Nguồn thu" if is_income else "Nhóm chi tiêu", categories, index=categories.index(default_category) if default_category in categories else 0, key=f"tx_category_{kind}_{form_revision}")
-            tx_date = st.date_input("Ngày phát sinh", value=date.today())
+            tx_date = fl_date_picker("Ngày phát sinh", date.today(), "transaction_date_entry")
         note = st.text_area("Ghi chú (không bắt buộc)", height=70)
         receipt = st.file_uploader("Ảnh chứng từ (không bắt buộc, PNG/JPG/WEBP)", type=["png", "jpg", "jpeg", "webp"], key="transaction_receipt_" + kind)
         submitted = st.form_submit_button("Lưu khoản thu nhập" if is_income else "Lưu khoản chi tiêu", type="primary", use_container_width=True)
@@ -3715,7 +3757,7 @@ elif page == "📚 Lịch sử thu – chi":
 # =========================================================
 elif page == "📊 Ngân sách cá nhân":
     heading("Ngân sách cá nhân theo tháng", "FINANCELIFE lấy thu nhập, chi phí cố định và ngân sách linh hoạt từ Hồ sơ cá nhân để gợi ý hạn mức ban đầu. Bạn chỉ cần kiểm tra và điều chỉnh.")
-    month_date = st.date_input("Tháng áp dụng", value=date.today().replace(day=1), key="personal_budget_month")
+    month_date = fl_date_picker("Tháng áp dụng", date.today().replace(day=1), "personal_budget_month")
     budget_month = month_date.strftime("%Y-%m")
     categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Hỗ trợ gia đình", "Khác"]
     try:
@@ -3834,7 +3876,7 @@ elif page == "🌈 Dream Goals":
             target_amount = st.number_input("Số tiền mục tiêu (VNĐ)", min_value=0.0, step=1000000.0, format="%.0f")
         with c2:
             saved_amount = st.number_input("Số tiền hiện có (VNĐ)", min_value=0.0, step=500000.0, format="%.0f")
-            due_date = st.date_input("Ngày mong muốn đạt mục tiêu", value=date.today()+timedelta(days=365))
+            due_date = fl_date_picker("Ngày mong muốn đạt mục tiêu", date.today()+timedelta(days=365), "goal_due_date")
             goal_image = st.file_uploader("Ảnh truyền cảm hứng (PNG/JPG/WEBP, tối đa 5MB)", type=["png","jpg","jpeg","webp"], key="goal_image")
         goal_note = st.text_area("Ghi chú")
         save_goal = st.form_submit_button("Tạo mục tiêu", type="primary", use_container_width=True)
@@ -3914,7 +3956,7 @@ elif page == "💼 Freelancer Workspace":
             client_name = st.selectbox("Khách hàng",list(client_options.keys()))
             value = st.number_input("Giá trị dự án (VNĐ)",min_value=0.0,step=500000.0)
             paid = st.number_input("Đã nhận (VNĐ)",min_value=0.0,step=500000.0)
-            deadline = st.date_input("Deadline",value=date.today()+timedelta(days=14))
+            deadline = fl_date_picker("Deadline", date.today()+timedelta(days=14), "freelance_deadline")
             status = st.selectbox("Trạng thái",["Mới","Đang thực hiện","Chờ thanh toán","Hoàn thành","Đã hủy"])
             add_project = st.form_submit_button("Lưu dự án",type="primary")
         if add_project:
@@ -3942,7 +3984,7 @@ elif page == "📅 Financial Calendar":
     heading("Lịch tài chính cá nhân", "Ghi lại ngày cần thanh toán, ngày nhận tiền, ngày nộp thuế và các mốc quan trọng.")
     with st.form("calendar_form",clear_on_submit=True):
         title = st.text_input("Tên sự kiện",placeholder="Thanh toán tiền thuê nhà")
-        due = st.date_input("Ngày đến hạn",value=date.today()+timedelta(days=7))
+        due = fl_date_picker("Ngày đến hạn", date.today()+timedelta(days=7), "debt_due_date")
         category = st.selectbox("Loại",["Thanh toán","Nhận thu nhập","Nộp thuế","Bảo hiểm","Mục tiêu","Khác"])
         amount = st.number_input("Số tiền liên quan (VNĐ)",min_value=0.0,step=100000.0)
         note = st.text_area("Ghi chú")
@@ -3977,8 +4019,8 @@ elif page == "🏆 Saving Challenge":
     with st.form("challenge_form",clear_on_submit=True):
         title = st.text_input("Tên thử thách",placeholder="Tiết kiệm 5 triệu trong 30 ngày")
         target = st.number_input("Mục tiêu tiết kiệm (VNĐ)",min_value=0.0,step=100000.0)
-        start = st.date_input("Ngày bắt đầu",value=date.today())
-        end = st.date_input("Ngày kết thúc",value=date.today()+timedelta(days=30))
+        start = fl_date_picker("Ngày bắt đầu", date.today(), "period_start")
+        end = fl_date_picker("Ngày kết thúc", date.today()+timedelta(days=30), "period_end")
         add = st.form_submit_button("Tạo thử thách",type="primary")
     if add:
         try:
@@ -4435,7 +4477,7 @@ elif page == "💳 Debt Manager":
             rate=st.number_input("Lãi suất năm (%)",min_value=0.0,max_value=100.0,step=.5)
             payment=st.number_input("Khoản trả hàng tháng (VNĐ)",min_value=0.0,step=250000.0)
             due=st.number_input("Ngày đến hạn hàng tháng",1,31,10)
-            start=st.date_input("Ngày bắt đầu",value=date.today())
+            start=fl_date_picker("Ngày bắt đầu", date.today(), "report_period_start")
         note=st.text_input("Ghi chú")
         submitted=st.form_submit_button("＋ Thêm khoản nợ",type="primary",use_container_width=True)
     if submitted:
@@ -4479,7 +4521,7 @@ elif page == "💳 Debt Manager":
 
 elif page == "📑 Monthly Report":
     heading("Báo cáo tài chính hàng tháng", "Tổng hợp giao dịch thực tế, ngân sách và tiến độ mục tiêu trong tháng bạn chọn.")
-    report_month=st.date_input("Chọn tháng báo cáo",value=date.today().replace(day=1),key="monthly_report_month").strftime("%Y-%m")
+    report_month=fl_date_picker("Chọn tháng báo cáo", date.today().replace(day=1), "monthly_report_month").strftime("%Y-%m")
     try:
         rows=db_select("transactions",order=("transaction_date",True),limit=2000)
         df=pd.DataFrame(rows)
@@ -4851,7 +4893,7 @@ elif page == "⚡ Smart Transaction Input":
         with b:
             quick_categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Lương", "Freelance", "Kinh doanh", "Hoa hồng", "Thưởng", "Khác"]
             quick_category = st.selectbox("Danh mục", quick_categories, index=quick_categories.index(t_category) if t_category in quick_categories else 0)
-            quick_date = st.date_input("Ngày phát sinh", value=date.today())
+            quick_date = fl_date_picker("Ngày phát sinh", date.today(), "quick_tx_date")
             quick_note = st.text_input("Ghi chú (không bắt buộc)")
         quick_save = st.form_submit_button("Lưu giao dịch", type="primary", use_container_width=True)
     if quick_save:
