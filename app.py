@@ -1729,7 +1729,7 @@ html body .stApp::before {
   from { background-position:0 0,110px 90px,220px 160px,0 0; }
   to { background-position:190px -130px,-120px 210px,300px -160px,0 0; }
 }
-html body .stApp::after {
+html body::after {
   content:"" !important;
   position:fixed !important;
   width:42vw !important;
@@ -2101,7 +2101,7 @@ html body .stApp::before {
   animation:flNetworkDrift 42s linear infinite !important;
 }
 @keyframes flNetworkDrift {0%{background-position:0 0,0 0,0 0,0 0,0 0,0 0}100%{background-position:110px -75px,-90px 80px,65px 105px,-70px -55px,0 0,0 0}}
-html body .stApp::after {
+html body::after {
   content:"" !important; position:fixed !important; inset:0 !important; z-index:0 !important;
   pointer-events:none !important; opacity:.25 !important;
   background-image:
@@ -5326,26 +5326,32 @@ html body .stApp [data-testid="stNumberInput"] button {
 st.markdown("""
 <style>
 /* V13 BACKDROP: fixed decorative canvas sits behind every app element */
-html, body, #root, [data-testid="stAppViewContainer"] {
+html, body, #root {
   min-height:100% !important;
   background:#081326 !important;
+}
+html body {
+  position:relative !important;
+  isolation:isolate !important;
 }
 html body .stApp {
   min-height:100vh !important;
   position:relative !important;
-  isolation:isolate !important;
-  overflow-x:hidden !important;
-  background:
-    radial-gradient(ellipse at 10% 10%,rgba(32,91,174,.25),transparent 42%),
-    radial-gradient(ellipse at 90% 18%,rgba(0,150,170,.18),transparent 38%),
-    linear-gradient(135deg,#081326 0%,#0A1931 48%,#09182B 100%) !important;
+  z-index:2 !important;
+  overflow-x:clip !important;
+  background:transparent !important;
 }
-/* Put all motion on the app canvas, not on the scrolling content. */
-html body .stApp::before {
+html body [data-testid="stAppViewContainer"],
+html body [data-testid="stMain"],
+html body [data-testid="stMain"] > div {
+  background:transparent !important;
+}
+/* Motion is a fixed BODY-level canvas: visible, stationary, and behind app content. */
+html body::before {
   content:"" !important;
   position:fixed !important;
   inset:0 !important;
-  z-index:-1 !important;
+  z-index:0 !important;
   pointer-events:none !important;
   opacity:.72 !important;
   background:
@@ -5360,11 +5366,11 @@ html body .stApp::before {
   animation:flV13Particles 24s linear infinite,flV13Aurora 28s ease-in-out infinite alternate !important;
 }
 /* Slow glowing financial-network lines and soft light orbs. */
-html body .stApp::after {
+html body::after {
   content:"" !important;
   position:fixed !important;
   inset:-12% !important;
-  z-index:-1 !important;
+  z-index:0 !important;
   pointer-events:none !important;
   opacity:.42 !important;
   background:
@@ -5398,7 +5404,7 @@ html body [data-testid="stBottom"],
 html body [data-testid="stStatusWidget"],
 html body [data-testid="stToolbar"] {
   position:relative !important;
-  z-index:1 !important;
+  z-index:2 !important;
 }
 html body [data-testid="stMain"],
 html body [data-testid="stMain"] > div,
@@ -5414,11 +5420,11 @@ html body .stApp [data-testid="stVerticalBlockBorderWrapper"] {
   border-color:rgba(91,132,190,.62) !important;
 }
 @media (max-width:768px) {
-  html body .stApp::before {opacity:.48 !important;animation-duration:38s,40s !important;}
-  html body .stApp::after {opacity:.25 !important;animation-duration:32s !important;}
+  html body::before {opacity:.48 !important;animation-duration:38s,40s !important;}
+  html body::after {opacity:.25 !important;animation-duration:32s !important;}
 }
 @media (prefers-reduced-motion:reduce) {
-  html body .stApp::before,html body .stApp::after {animation:none !important;}
+  html body::before,html body::after {animation:none !important;}
 }
 </style>
 """, unsafe_allow_html=True)
