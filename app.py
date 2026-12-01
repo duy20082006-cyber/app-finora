@@ -868,16 +868,6 @@ hr {border-color:rgba(111,146,190,.32)!important}
   *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
-
-/* Login recovery diagnostics must remain readable */
-[data-testid="stAlert"] *,
-[data-testid="stException"] *,
-[data-testid="stCode"] pre,
-[data-testid="stCode"] code {
-  color:#F4F8FF!important;
-  opacity:1!important;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -1518,6 +1508,134 @@ def profile_code_lookup_key(code):
     return f"profile-{digest}@financelife.local"
 
 
+def create_user(email, password, display_name):
+    normalized = str(email or "").strip().lower()
+    name = str(display_name or "").strip()
+    if not normalized or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", normalized):
+        raise ValueError("Vui lòng nhập địa chỉ email hợp lệ.")
+    if len(password or "") < 10:
+        raise ValueError("Mật khẩu cần có tối thiểu 10 ký tự.")
+    if len(name) < 2:
+        raise ValueError("Tên hiển thị cần có ít nhất 2 ký tự.")
+    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return db_insert("users", {
+        "email": normalized,
+        "password_hash": password_hash,
+        "display_name": name,
+    })
+
+
+def authenticate_user(email, password):
+    normalized = str(email or "").strip().lower()
+    user = db_execute(
+        "SELECT id,email,password_hash,display_name FROM users WHERE email=%s",
+        [normalized], "one"
+    )
+    if not user or not user.get("password_hash"):
+        return None
+    stored_hash = str(user["password_hash"])
+    # Profile-code-only records are not email/password accounts.
+    if stored_hash.startswith("PROFILE_ONLY$"):
+        return None
+    try:
+        valid = bcrypt.checkpw(str(password or "").encode("utf-8"), stored_hash.encode("utf-8"))
+    except Exception:
+        valid = False
+    return user if valid else None
+
+
+def activate_email_user(user):
+    st.session_state.user_id = str(user["id"])
+    st.session_state.user_email = str(user.get("email") or "")
+    st.session_state.display_name = str(user.get("display_name") or "Người dùng FINANCELIFE")
+    st.session_state.authenticated = True
+    st.session_state.current_page = "🏠 Dashboard"
+    st.session_state.pop("profile_code_reveal", None)
+    st.rerun()
+
+
+def auth_screen():
+    st.markdown("""
+    <section class="fl-home-hero">
+      <div class="fl-home-kicker">FINANCELIFE 3.2 · SMART PERSONAL FINANCE</div>
+      <div class="fl-home-title">Chào mừng bạn đến với FINANCELIFE</div>
+      <div class="fl-home-lead">Đăng nhập để tiếp tục quản lý thu nhập, chi tiêu, ngân sách và kế hoạch tài chính cá nhân trong không gian riêng của bạn.</div>
+      <div class="fl-home-tags">
+        <span class="fl-home-tag">🔐 Dữ liệu riêng theo tài khoản</span>
+        <span class="fl-home-tag">📊 Theo dõi dòng tiền</span>
+        <span class="fl-home-tag">🎯 Lập kế hoạch cá nhân</span>
+      </div>
+    </section>
+    """, unsafe_allow_html=True)
+
+    left, right = st.columns([1.0, 1.0], gap="large")
+    with left:
+        st.markdown("### Quản lý tài chính cá nhân dễ dàng hơn")
+        st.markdown("""
+        - **Theo dõi thu nhập và chi tiêu:** ghi nhận các khoản phát sinh.
+        - **Kiểm soát ngân sách:** biết danh mục nào đang tiến gần hạn mức.
+        - **Lập mục tiêu:** theo dõi tiết kiệm và tiến độ thực hiện.
+        - **Phân tích tài chính:** xem báo cáo và dự báo dựa trên dữ liệu đã lưu.
+        """)
+        st.markdown(
+            '<div class="fl-callout"><strong>Riêng tư theo tài khoản</strong><br>'
+            'Mỗi tài khoản chỉ truy cập dữ liệu gắn với tài khoản đó. Mật khẩu được băm trước khi lưu.</div>',
+            unsafe_allow_html=True,
+        )
+
+    with right:
+        st.markdown("### Tài khoản của bạn")
+        mode = st.radio(
+            "Chọn thao tác",
+            ["Đăng nhập", "Tạo tài khoản"],
+            horizontal=True,
+            key="email_auth_mode",
+        )
+        with st.form("email_password_auth_form", clear_on_submit=False):
+            email = st.text_input("Email", key="email_auth_email", placeholder="name@example.com")
+            password = st.text_input("Mật khẩu", type="password", key="email_auth_password")
+            if mode == "Tạo tài khoản":
+                display_name = st.text_input("Tên hiển thị", key="email_auth_display_name")
+                submitted = st.form_submit_button("Tạo tài khoản", type="primary", use_container_width=True)
+            else:
+                display_name = ""
+                submitted = st.form_submit_button("Đăng nhập", type="primary", use_container_width=True)
+
+        if submitted:
+            try:
+                if mode == "Tạo tài khoản":
+                    create_user(email, password, display_name)
+                    st.success("Tạo tài khoản thành công. Hãy chuyển sang mục Đăng nhập để tiếp tục.")
+                else:
+                    user = authenticate_user(email, password)
+                    if not user:
+                        st.error("Email hoặc mật khẩu không chính xác. Nếu đây là hồ sơ dùng mã truy cập, hãy mở mục bên dưới.")
+                    else:
+                        activate_email_user(user)
+            except Exception as exc:
+                message = str(exc).lower()
+                if "unique" in message or "already exists" in message or "constraint" in message:
+                    st.error("Email này đã được đăng ký. Hãy đăng nhập bằng email đó.")
+                else:
+                    st.error(f"Không thể thực hiện thao tác: {exc}")
+
+        st.caption("Mật khẩu tối thiểu 10 ký tự. Không chia sẻ mật khẩu với người khác.")
+        with st.expander("Tôi đã có mã hồ sơ FINANCELIFE"):
+            st.caption("Dành cho hồ sơ đã tạo bằng mã truy cập ở phiên bản trước.")
+            with st.form("existing_profile_code_login"):
+                profile_code = st.text_input("Mã hồ sơ", placeholder="FL-XXXX-XXXX-XXXX-XXXX")
+                open_code = st.form_submit_button("Mở hồ sơ bằng mã", use_container_width=True)
+            if open_code:
+                try:
+                    user = open_personal_profile(profile_code)
+                    if user:
+                        activate_email_user(user)
+                    else:
+                        st.error("Không tìm thấy hồ sơ. Vui lòng kiểm tra lại mã.")
+                except Exception as exc:
+                    st.error(f"Không thể mở hồ sơ: {exc}")
+
+
 def _activate_profile(user, code=None):
     st.session_state.user_id = str(user["id"])
     st.session_state.display_name = (user.get("display_name") or "Người dùng FINANCELIFE").strip()
@@ -1927,65 +2045,24 @@ def profile_access_screen():
             st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
-# Database initialization is checked, but a connection failure must NOT hide the
-# profile access screen. Users should still see the app and a readable diagnostic.
-DB_INIT_ERROR = None
 try:
+    # Run DDL on every app run so old databases are repaired (including missing budgets).
     ensure_database_schema_once()
     db_execute("SELECT 1 AS ok", fetch="one")
 except Exception as e:
-    DB_INIT_ERROR = e
+    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
+    if USE_TURSO:
+        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
+    else:
+        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
+    st.code(f"{type(e).__name__}: {e}")
+    st.stop()
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
 if not st.session_state.authenticated:
-    if DB_INIT_ERROR is not None:
-        st.markdown(
-            """
-            <div style="
-                margin:12px 0 18px;padding:15px 18px;border-radius:13px;
-                background:#2A2030;border:1px solid #A66B79;border-left:4px solid #E59A79;
-                color:#FFF3F0;">
-              <div style="font-weight:800;font-size:15px;margin-bottom:5px;color:#FFFFFF">
-                FINANCELIFE chưa kết nối được cơ sở dữ liệu
-              </div>
-              <div style="font-size:13px;line-height:1.65;color:#F7DFDA">
-                Màn hình tạo/mở hồ sơ vẫn được hiển thị. Tuy nhiên, thao tác tạo hoặc mở hồ sơ
-                sẽ chưa hoạt động cho đến khi kết nối database được khôi phục.
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        with st.expander("Xem hướng dẫn khắc phục lỗi kết nối", expanded=True):
-            if USE_TURSO:
-                st.markdown(
-                    "- Kiểm tra `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` trong Streamlit Cloud → Settings → Secrets.\n"
-                    "- Đảm bảo URL bắt đầu bằng `libsql://` và token còn hiệu lực.\n"
-                    "- Kiểm tra database Turso còn hoạt động và ứng dụng đã cài `turso-serverless`."
-                )
-            elif TURSO_CONFIG_INCOMPLETE:
-                st.markdown(
-                    "Bạn mới khai báo một trong hai biến Turso. Cần có đồng thời "
-                    "`TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN`."
-                )
-            else:
-                st.markdown(
-                    "Ứng dụng đang dùng SQLite cục bộ. Trên Streamlit Community Cloud, "
-                    "SQLite cục bộ không đảm bảo dữ liệu tồn tại sau khi ứng dụng khởi động lại. "
-                    "Hãy cấu hình Turso để lưu trữ lâu dài."
-                )
-            st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
-        if st.button("Thử kết nối lại", key="retry_database_init", use_container_width=True):
-            st.rerun()
-
-    profile_access_screen()
-    st.stop()
-
-if DB_INIT_ERROR is not None:
-    st.error("Không thể xác nhận kết nối cơ sở dữ liệu. Vui lòng mở lại hồ sơ sau khi khắc phục kết nối.")
-    st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
+    auth_screen()
     st.stop()
 
 # Confirm that the profile still exists before loading private data.
