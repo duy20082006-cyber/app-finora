@@ -5311,3 +5311,106 @@ html body .stApp [data-testid="stNumberInput"] button {
 
 </style>
 """, unsafe_allow_html=True)
+
+
+
+
+
+st.markdown("""
+<style>
+html, body, #root, [data-testid="stAppViewContainer"] {
+  min-height:100% !important;
+  background:transparent !important;
+}
+html body .stApp {
+  min-height:100vh !important;
+  background:transparent !important;
+  position:relative !important;
+  isolation:isolate !important;
+  overflow-x:hidden !important;
+}
+html body [data-testid="stAppViewContainer"] {
+  position:relative !important;
+  isolation:isolate !important;
+  overflow:clip !important;
+  background:
+    radial-gradient(ellipse at 12% 14%, rgba(46,111,221,.30), transparent 38%),
+    radial-gradient(ellipse at 88% 17%, rgba(0,190,202,.22), transparent 35%),
+    radial-gradient(ellipse at 58% 88%, rgba(128,83,226,.20), transparent 40%),
+    linear-gradient(128deg,#071326 0%,#0b1b38 38%,#092638 70%,#111735 100%) !important;
+  background-size:200% 200% !important;
+  animation:flViewportAurora 30s ease-in-out infinite alternate !important;
+}
+@keyframes flViewportAurora {
+  0% { background-position:0% 20%; }
+  50% { background-position:60% 70%; }
+  100% { background-position:100% 15%; }
+}
+html body [data-testid="stAppViewContainer"]::before {
+  content:"" !important;
+  position:fixed !important;
+  inset:0 !important;
+  z-index:0 !important;
+  pointer-events:none !important;
+  opacity:.40 !important;
+  background-image:
+    radial-gradient(circle at 12% 18%,rgba(105,226,255,.95) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 76% 24%,rgba(176,151,255,.84) 0 1.5px,transparent 3px),
+    radial-gradient(circle at 44% 74%,rgba(105,226,255,.78) 0 1.4px,transparent 3px),
+    radial-gradient(circle at 88% 82%,rgba(239,199,124,.62) 0 1.2px,transparent 3px),
+    repeating-linear-gradient(118deg,transparent 0 94px,rgba(131,190,255,.05) 95px 96px);
+  background-size:430px 390px,560px 480px,500px 460px,620px 540px,auto;
+  animation:flViewportParticles 38s linear infinite !important;
+}
+@keyframes flViewportParticles {
+  from { background-position:0 0,0 0,0 0,0 0,0 0; }
+  to { background-position:150px -100px,-110px 145px,90px 130px,120px -90px,0 0; }
+}
+/* Ambient glass-like light orbits, separate from particle layer. */
+html body [data-testid="stAppViewContainer"]::after {
+  content:"" !important;
+  position:fixed !important;
+  inset:-15% !important;
+  z-index:0 !important;
+  pointer-events:none !important;
+  opacity:.28 !important;
+  background:
+    radial-gradient(ellipse at 18% 28%,rgba(54,126,255,.20),transparent 34%),
+    radial-gradient(ellipse at 82% 22%,rgba(0,221,210,.15),transparent 31%),
+    radial-gradient(ellipse at 65% 82%,rgba(135,82,255,.17),transparent 36%),
+    linear-gradient(120deg,transparent 35%,rgba(87,184,255,.04) 50%,transparent 65%);
+  background-size:130% 130%,120% 120%,140% 140%,200% 100%;
+  animation:flViewportOrbit 32s ease-in-out infinite alternate !important;
+}
+@keyframes flViewportOrbit {
+  0% { transform:translate3d(-1%,0,0) scale(1); filter:hue-rotate(0deg); }
+  50% { transform:translate3d(1%,-.7%,0) scale(1.025); }
+  100% { transform:translate3d(-.4%,1%,0) scale(1.015); filter:hue-rotate(12deg); }
+}
+/* Main content and sidebar must paint above the background canvas. */
+html body [data-testid="stHeader"],
+html body [data-testid="stMain"],
+html body [data-testid="stSidebar"],
+html body [data-testid="stBottom"],
+html body [data-testid="stStatusWidget"] {
+  position:relative !important;
+  z-index:2 !important;
+  background-color:transparent !important;
+}
+html body [data-testid="stMain"] > div,
+html body [data-testid="stSidebar"] > div {
+  background:transparent !important;
+}
+@media (max-width:768px) {
+  html body [data-testid="stAppViewContainer"]::before {opacity:.24 !important; animation-duration:48s !important;}
+  html body [data-testid="stAppViewContainer"]::after {opacity:.17 !important; animation-duration:42s !important;}
+}
+@media (prefers-reduced-motion:reduce) {
+  html body [data-testid="stAppViewContainer"],
+  html body [data-testid="stAppViewContainer"]::before,
+  html body [data-testid="stAppViewContainer"]::after {
+    animation:none !important;
+  }
+}
+</style>
+""", unsafe_allow_html=True)
