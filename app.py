@@ -2254,15 +2254,56 @@ def _decode_row(row, description=None):
     return item
 
 
+def _assert_personal_sql_is_scoped(query, params):
+    """Fail closed for direct SQL that reads/writes personal tables without owner scope.
+
+    DDL and zero-row schema probes are allowed. Runtime SELECT/UPDATE/DELETE/INSERT
+    statements must carry the active user_id explicitly; this is a defense-in-depth
+    check, not a general-purpose SQL parser.
+    """
+    sql = _normalise_sql(query).strip()
+    upper = sql.upper()
+    if upper.startswith(("CREATE ", "ALTER ", "DROP ", "PRAGMA ", "BEGIN ", "COMMIT ", "ROLLBACK ")):
+        return
+    # Metadata-only schema probe used during startup.
+    if upper.startswith("SELECT ") and re.search(r"\bFROM\s+['\"]?([A-Za-z_][A-Za-z0-9_]*)", sql, re.I):
+        m = re.search(r"\bFROM\s+['\"]?([A-Za-z_][A-Za-z0-9_]*)", sql, re.I)
+        if m and m.group(1) in PERSONAL_TABLES and re.search(r"\bLIMIT\s+0\b", upper):
+            return
+
+    personal_refs = set()
+    patterns = (
+        r"\bFROM\s+[\"`]?([A-Za-z_][A-Za-z0-9_]*)",
+        r"\bJOIN\s+[\"`]?([A-Za-z_][A-Za-z0-9_]*)",
+        r"\bUPDATE\s+[\"`]?([A-Za-z_][A-Za-z0-9_]*)",
+        r"\bINTO\s+[\"`]?([A-Za-z_][A-Za-z0-9_]*)",
+        r"\bDELETE\s+FROM\s+[\"`]?([A-Za-z_][A-Za-z0-9_]*)",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, sql, re.I):
+            name = match.group(1)
+            if name in PERSONAL_TABLES:
+                personal_refs.add(name)
+    if not personal_refs:
+        return
+    uid = require_authenticated_user()
+    if not re.search(r"\buser_id\s*=\s*(?:\?|%s)\b?", sql, re.I):
+        raise PermissionError("Truy vấn dữ liệu cá nhân thiếu điều kiện user_id.")
+    supplied = [str(v) for v in (params or []) if v is not None]
+    if uid not in supplied:
+        raise PermissionError("Truy vấn dữ liệu cá nhân không gắn với hồ sơ đang đăng nhập.")
+
+
 def db_execute(query, params=None, fetch="none"):
+    values = []
+    for value in (params or []):
+        if isinstance(value, (dict, list)):
+            values.append(json.dumps(value, ensure_ascii=False))
+        else:
+            values.append(value)
+    _assert_personal_sql_is_scoped(query, values)
     conn = db_connection()
     try:
-        values = []
-        for value in (params or []):
-            if isinstance(value, (dict, list)):
-                values.append(json.dumps(value, ensure_ascii=False))
-            else:
-                values.append(value)
         cur = conn.execute(_normalise_sql(query), values)
         if fetch == "one":
             result = _decode_row(cur.fetchone(), getattr(cur, "description", None))
@@ -2324,51 +2365,76 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
 
 
 def db_insert(table, payload):
+    """Insert one row; personal ownership is always assigned by the server."""
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
     if not payload:
         raise ValueError("Dữ liệu thêm đang trống.")
-    cols = list(payload.keys())
-    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
-        raise ValueError("Tên cột không hợp lệ.")
+    safe_payload = dict(payload)
     if table in PERSONAL_TABLES:
         current_uid = require_authenticated_user()
-        if "user_id" in payload and str(payload["user_id"]) != current_uid:
+        supplied_uid = safe_payload.get("user_id")
+        if supplied_uid is not None and str(supplied_uid) != current_uid:
             raise PermissionError("Không thể tạo dữ liệu cho tài khoản khác.")
-        payload = dict(payload)
-        payload["user_id"] = current_uid
-    elif table != "users" and "user_id" in payload:
+        safe_payload["user_id"] = current_uid
+    elif table == "users":
+        # User records are created only through the profile/legacy-auth flow.
+        if st.session_state.get("authenticated"):
+            raise PermissionError("Không được tạo tài khoản trực tiếp từ phiên đã đăng nhập.")
+    elif "user_id" in safe_payload:
         raise PermissionError("Không được phép tạo dữ liệu ở bảng này.")
+
+    # Build columns only AFTER the server-owned user_id has been injected.
+    cols = list(safe_payload.keys())
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
+        raise ValueError("Tên cột không hợp lệ.")
     quoted_cols = ", ".join(f'"{c}"' for c in cols)
     placeholders = ", ".join("?" for _ in cols)
     query = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders}) RETURNING *'
-    values = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in payload.values()]
+    values = [
+        json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+        for v in safe_payload.values()
+    ]
     row = db_execute(query, values, "one")
     return [row] if row else []
 
 
 def db_update(table, row_id, payload):
+    """Update one row, always constraining personal rows to the active owner."""
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
-    cols = list(payload.keys())
-    if not cols or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
-        raise ValueError("Dữ liệu cập nhật không hợp lệ.")
-    sets = ", ".join(f'"{c}" = ?' for c in cols)
+    safe_payload = dict(payload or {})
     if table == "users":
+        current_uid = require_authenticated_user()
+        if str(row_id) != current_uid:
+            raise PermissionError("Không thể cập nhật tài khoản khác.")
+        safe_payload.pop("id", None)
+        safe_payload.pop("email", None)
+        safe_payload.pop("password_hash", None)
+        safe_payload.pop("created_at", None)
         where_sql = "id = ?"
-        where_vals = [row_id]
+        where_vals = [current_uid]
     elif table in PERSONAL_TABLES:
         current_uid = require_authenticated_user()
-        if "user_id" in payload and str(payload["user_id"]) != current_uid:
+        supplied_uid = safe_payload.get("user_id")
+        if supplied_uid is not None and str(supplied_uid) != current_uid:
             raise PermissionError("Không thể chuyển dữ liệu sang hồ sơ khác.")
-        payload = dict(payload)
-        payload.pop("user_id", None)
+        # user_id is immutable and is never included in SET.
+        safe_payload.pop("user_id", None)
+        safe_payload.pop("id", None)
         where_sql = "id = ? AND user_id = ?"
         where_vals = [row_id, current_uid]
     else:
         raise PermissionError("Không được phép cập nhật bảng này.")
+    cols = list(safe_payload.keys())
+    if not cols or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
+        raise ValueError("Dữ liệu cập nhật không hợp lệ.")
+    sets = ", ".join(f'"{c}" = ?' for c in cols)
     query = f'UPDATE "{table}" SET {sets} WHERE {where_sql} RETURNING *'
-    vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in payload.values()]
+    vals = [
+        json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+        for v in safe_payload.values()
+    ]
     row = db_execute(query, vals + where_vals, "one")
     return [row] if row else []
 
@@ -2863,12 +2929,67 @@ def create_personal_profile(display_name):
     return rows[0], code
 
 
+@st.cache_resource(show_spinner=False)
+def _profile_login_limiter():
+    # Shared across Streamlit sessions in this server process. It is intentionally
+    # in-memory: no database schema change or production migration is required.
+    import threading
+    return {"lock": threading.Lock(), "attempts": {}, "blocked_until": {}}
+
+
+def _profile_login_client_key():
+    # Prefer the reverse-proxy client address when supplied by the hosting platform.
+    # If unavailable, use a server-wide bucket rather than trusting user input.
+    try:
+        forwarded = st.context.headers.get("X-Forwarded-For", "")
+        candidate = str(forwarded).split(",")[0].strip()
+        if candidate and len(candidate) <= 64:
+            return hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+    except Exception:
+        pass
+    return "shared-server-bucket"
+
+
+def _check_profile_login_rate_limit():
+    limiter = _profile_login_limiter()
+    key = _profile_login_client_key()
+    now = time.time()
+    with limiter["lock"]:
+        blocked_until = limiter["blocked_until"].get(key, 0)
+        if blocked_until > now:
+            wait_seconds = max(1, int(blocked_until - now))
+            raise PermissionError(f"Bạn đã thử quá nhiều lần. Vui lòng chờ khoảng {wait_seconds} giây rồi thử lại.")
+        return key
+
+
+def _record_profile_login_attempt(key, succeeded):
+    limiter = _profile_login_limiter()
+    now = time.time()
+    with limiter["lock"]:
+        if succeeded:
+            limiter["attempts"].pop(key, None)
+            limiter["blocked_until"].pop(key, None)
+            return
+        attempts = [stamp for stamp in limiter["attempts"].get(key, []) if now - stamp < 600]
+        attempts.append(now)
+        limiter["attempts"][key] = attempts
+        if len(attempts) >= 8:
+            limiter["blocked_until"][key] = now + 600
+            limiter["attempts"].pop(key, None)
+
+
 def open_personal_profile(code):
-    lookup_key = profile_code_lookup_key(code)
-    user = db_execute(
-        "SELECT id,display_name FROM users WHERE email=%s",
-        [lookup_key], "one"
-    )
+    rate_key = _check_profile_login_rate_limit()
+    try:
+        lookup_key = profile_code_lookup_key(code)
+        user = db_execute(
+            "SELECT id,display_name FROM users WHERE email=%s",
+            [lookup_key], "one"
+        )
+    except ValueError:
+        _record_profile_login_attempt(rate_key, False)
+        return None
+    _record_profile_login_attempt(rate_key, bool(user))
     return user
 
 
@@ -2876,7 +2997,10 @@ def issue_new_profile_code(user_id):
     """Rotate the active profile code. The previous code stops working immediately."""
     code = generate_profile_code()
     lookup_key = profile_code_lookup_key(code)
-    db_execute("UPDATE users SET email=%s WHERE id=%s", [lookup_key, str(user_id)])
+    active_uid = require_authenticated_user()
+    if str(user_id) != active_uid:
+        raise PermissionError("Chỉ có thể cấp lại mã cho hồ sơ đang đăng nhập.")
+    db_execute("UPDATE users SET email=%s WHERE id=%s", [lookup_key, active_uid])
     return code
 
 
@@ -5512,18 +5636,22 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
                 "profile_note":profile_note
             }
             if profile:
-                db_execute("""UPDATE profiles SET display_name=%s, avatar_path=%s, age_range=%s,
-                    occupation=%s,income_source=%s,income_stability=%s,dependents=%s,
-                    family_status=%s,children_count=%s,family_support_monthly=%s,
-                    monthly_income=%s,fixed_expenses=%s,variable_budget=%s,
-                    monthly_debt_payment=%s,debt_balance=%s,savings_balance=%s,
-                    emergency_fund=%s,financial_priority=%s,goal_horizon=%s,
-                    risk_profile=%s,profile_note=%s,updated_at=NOW()
-                    WHERE user_id=%s""",
-                    [display,avatar_path,payload["age_range"],payload["occupation"],payload["income_source"],
-                     payload["income_stability"],dependents,family_status,children_count,family_support_monthly,
-                     monthly_income,fixed_expenses,variable_budget,monthly_debt_payment,debt_balance,savings_balance,
-                     emergency_fund,payload["financial_priority"],payload["goal_horizon"],payload["risk_profile"],profile_note,uid])
+                profile_id = profile.get("id")
+                if not profile_id:
+                    raise RuntimeError("Không xác định được hồ sơ hiện tại để cập nhật an toàn.")
+                db_update("profiles", profile_id, {
+                    "display_name": display, "avatar_path": avatar_path,
+                    "age_range": payload["age_range"], "occupation": payload["occupation"],
+                    "income_source": payload["income_source"], "income_stability": payload["income_stability"],
+                    "dependents": dependents, "family_status": family_status,
+                    "children_count": children_count, "family_support_monthly": family_support_monthly,
+                    "monthly_income": monthly_income, "fixed_expenses": fixed_expenses,
+                    "variable_budget": variable_budget, "monthly_debt_payment": monthly_debt_payment,
+                    "debt_balance": debt_balance, "savings_balance": savings_balance,
+                    "emergency_fund": emergency_fund, "financial_priority": payload["financial_priority"],
+                    "goal_horizon": payload["goal_horizon"], "risk_profile": payload["risk_profile"],
+                    "profile_note": profile_note, "updated_at": datetime.utcnow().isoformat(timespec="seconds")
+                })
             else:
                 db_insert("profiles",payload)
             db_execute("UPDATE users SET display_name=%s WHERE id=%s", [display, uid])
