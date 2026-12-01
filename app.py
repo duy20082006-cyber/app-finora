@@ -3658,6 +3658,45 @@ elif page == "🔁 Thu chi định kỳ":
     else: st.info("Chưa có khoản thu/chi định kỳ nào.")
 
 # =========================================================
+# ANALYTICS ADVANCED — dashboard-only, read-only aggregation
+# Uses the active profile's existing user_id; no schema migration.
+# =========================================================
+def analytics_fetch_all(table, batch_size=1000):
+    """Fetch all rows for the authenticated profile in bounded pages."""
+    if table not in PERSONAL_TABLES:
+        raise PermissionError("Analytics chỉ được đọc các bảng dữ liệu cá nhân.")
+    current_uid = require_authenticated_user()
+    rows, offset = [], 0
+    while True:
+        batch = db_execute(
+            f'SELECT * FROM "{table}" WHERE user_id = ? ORDER BY id LIMIT ? OFFSET ?',
+            [current_uid, int(batch_size), int(offset)], "all"
+        ) or []
+        rows.extend(batch)
+        if len(batch) < batch_size:
+            break
+        offset += batch_size
+    return rows
+
+
+def analytics_excel_bytes(sheets):
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
+        for sheet_name, frame in sheets.items():
+            frame.to_excel(writer, sheet_name=sheet_name[:31], index=False)
+            ws = writer.sheets[sheet_name[:31]]
+            ws.freeze_panes(1, 0)
+            if len(frame.columns):
+                ws.autofilter(0, 0, max(len(frame), 1), len(frame.columns)-1)
+                for col_idx, col in enumerate(frame.columns):
+                    sample = [len(str(x)) for x in frame[col].head(100).fillna("").tolist()]
+                    width = min(max([len(str(col))] + sample + [12]) + 2, 34)
+                    ws.set_column(col_idx, col_idx, width)
+    return output.getvalue()
+
+
+
+# =========================================================
 # DASHBOARD
 # =========================================================
 if page == "🏠 Dashboard":
@@ -3820,6 +3859,140 @@ if page == "🏠 Dashboard":
                     ("Tổng chi từ trước đến nay", money(all_expenses), "Tất cả giao dịch chi tiêu đã lưu."),
                     ("Chênh lệch lũy kế", money(all_income - all_expenses), "Tổng thu trừ tổng chi từ trước đến nay."),
                 ])
+
+        # ANALYTICS ADVANCED — integrated in Dashboard, no new database tables.
+        st.markdown("---")
+        heading("Analytics Advanced", "Phân tích chuyên sâu từ dữ liệu đã lưu trong hồ sơ hiện tại. Số liệu được tổng hợp riêng theo tài khoản.")
+        with st.expander("Bộ lọc thời gian", expanded=False):
+            default_start = date.today().replace(day=1) - timedelta(days=365)
+            filter_cols = st.columns(2)
+            with filter_cols[0]:
+                analytics_start = st.date_input("Từ ngày", value=default_start, key="analytics_start_date")
+            with filter_cols[1]:
+                analytics_end = st.date_input("Đến ngày", value=date.today(), key="analytics_end_date")
+        if analytics_start > analytics_end:
+            st.warning("Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.")
+        else:
+            with st.spinner("Đang tổng hợp dữ liệu hồ sơ..."):
+                a_tx_rows = analytics_fetch_all("transactions")
+                a_budget_rows = analytics_fetch_all("budgets")
+                a_goal_rows = analytics_fetch_all("goals")
+                a_debt_rows = analytics_fetch_all("debt_accounts")
+                a_tx = pd.DataFrame(a_tx_rows)
+            if not a_tx.empty:
+                a_tx["amount"] = pd.to_numeric(a_tx.get("amount"), errors="coerce").fillna(0)
+                a_tx["transaction_date"] = pd.to_datetime(a_tx.get("transaction_date"), errors="coerce")
+                a_tx = a_tx.dropna(subset=["transaction_date"])
+                a_tx = a_tx[(a_tx["transaction_date"].dt.date >= analytics_start) & (a_tx["transaction_date"].dt.date <= analytics_end)]
+            else:
+                a_tx = pd.DataFrame(columns=["transaction_date", "kind", "amount", "category", "title"])
+            a_income = float(a_tx.loc[a_tx.get("kind", pd.Series(dtype=str)) == "income", "amount"].sum()) if not a_tx.empty else 0.0
+            a_expense = float(a_tx.loc[a_tx.get("kind", pd.Series(dtype=str)) == "expense", "amount"].sum()) if not a_tx.empty else 0.0
+            a_net = a_income - a_expense
+            a_saving_rate = (a_net / a_income) if a_income > 0 else 0.0
+            a_spend_ratio = (a_expense / a_income) if a_income > 0 else 0.0
+            a_goal_target = sum(safe_float(g.get("target_amount")) for g in a_goal_rows)
+            a_goal_saved = sum(safe_float(g.get("saved_amount")) for g in a_goal_rows)
+            a_debt_total = sum(safe_float(d.get("remaining_balance", d.get("current_balance", d.get("balance", 0)))) for d in a_debt_rows)
+            a_budget_month = analytics_end.strftime("%Y-%m")
+            a_budgets = [b for b in a_budget_rows if str(b.get("budget_month", "")) == a_budget_month]
+            a_planned = sum(safe_float(b.get("planned_amount")) for b in a_budgets)
+            a_budget_cats = {str(b.get("category", "")) for b in a_budgets}
+            a_budget_actual = float(a_tx.loc[(a_tx.get("kind", pd.Series(dtype=str)) == "expense") & a_tx.get("category", pd.Series(dtype=str)).astype(str).isin(a_budget_cats), "amount"].sum()) if a_budgets and not a_tx.empty else 0.0
+            a_util = a_budget_actual / a_planned if a_planned > 0 else 0.0
+            k1,k2,k3,k4 = st.columns(4)
+            k1.metric("Tổng thu", money(a_income))
+            k2.metric("Tổng chi", money(a_expense))
+            k3.metric("Dòng tiền ròng", money(a_net), delta=f"{a_net:,.0f} đ")
+            k4.metric("Tỷ lệ tiết kiệm", f"{a_saving_rate:.1%}" if a_income > 0 else "Chưa đủ dữ liệu")
+            k5,k6,k7,k8 = st.columns(4)
+            k5.metric("Tỷ lệ chi tiêu", f"{a_spend_ratio:.1%}" if a_income > 0 else "Chưa đủ dữ liệu")
+            k6.metric("Ngân sách tháng cuối kỳ", money(a_planned))
+            k7.metric("Đã sử dụng ngân sách", f"{a_util:.1%}" if a_planned > 0 else "Chưa có ngân sách")
+            k8.metric("Tiến độ mục tiêu", f"{a_goal_saved/a_goal_target:.1%}" if a_goal_target > 0 else "Chưa có mục tiêu")
+            st.caption(f"Khoảng dữ liệu: {analytics_start:%d/%m/%Y} – {analytics_end:%d/%m/%Y} · {len(a_tx):,} giao dịch · Dữ liệu chỉ thuộc hồ sơ đang đăng nhập.")
+
+            left_a, right_a = st.columns(2)
+            if not a_tx.empty and "category" in a_tx.columns:
+                a_exp_cat = a_tx[a_tx["kind"] == "expense"].groupby("category", dropna=False, as_index=False)["amount"].sum().sort_values("amount", ascending=False)
+                a_exp_cat["category"] = a_exp_cat["category"].fillna("Chưa phân loại").astype(str)
+                with left_a:
+                    st.markdown("#### Cơ cấu chi tiêu")
+                    if not a_exp_cat.empty:
+                        fig_cat = px.pie(a_exp_cat, names="category", values="amount", hole=.55)
+                        st.plotly_chart(fig_cat, use_container_width=True)
+                    else: st.info("Chưa có giao dịch chi tiêu trong khoảng thời gian này.")
+                a_tx["month"] = a_tx["transaction_date"].dt.to_period("M").astype(str)
+                a_monthly = a_tx.pivot_table(index="month", columns="kind", values="amount", aggfunc="sum", fill_value=0).reset_index()
+                for col in ["income", "expense"]:
+                    if col not in a_monthly.columns: a_monthly[col] = 0.0
+                a_monthly = a_monthly.rename(columns={"month":"Tháng", "income":"Thu nhập", "expense":"Chi tiêu"})
+                with right_a:
+                    st.markdown("#### Xu hướng thu – chi")
+                    fig_month = px.bar(a_monthly, x="Tháng", y=["Thu nhập", "Chi tiêu"], barmode="group")
+                    st.plotly_chart(fig_month, use_container_width=True)
+            else:
+                a_exp_cat = pd.DataFrame(columns=["category", "amount"])
+                a_monthly = pd.DataFrame(columns=["Tháng", "Thu nhập", "Chi tiêu"])
+                st.info("Chưa có giao dịch hợp lệ để phân tích biểu đồ.")
+
+            st.markdown("#### Phân tích ngân sách")
+            if a_planned > 0:
+                st.progress(min(max(a_util, 0.0), 1.0))
+                st.write(f"Đã chi {money(a_budget_actual)} / {money(a_planned)} · Còn lại {money(a_planned-a_budget_actual)}")
+                if a_util >= 1: st.error("Bạn đã sử dụng hết hoặc vượt ngân sách.")
+                elif a_util >= .9: st.warning("Bạn đã sử dụng ít nhất 90% ngân sách.")
+                elif a_util >= .7: st.info("Bạn đã sử dụng ít nhất 70% ngân sách.")
+            else:
+                st.caption("Chưa có ngân sách cho tháng kết thúc trong bộ lọc.")
+
+            st.markdown("#### Tài sản, nợ và mục tiêu")
+            w1,w2,w3 = st.columns(3)
+            w1.metric("Tiết kiệm khai báo trong hồ sơ", money(profile_savings), help="Số dư do người dùng khai báo; không phải tổng tài sản được hệ thống tự xác minh.")
+            w2.metric("Dư nợ theo dữ liệu khoản nợ", money(a_debt_total), help="Tổng từ các trường số dư khoản nợ có sẵn.")
+            w3.metric("Tiến độ mục tiêu", f"{a_goal_saved/a_goal_target:.1%}" if a_goal_target > 0 else "Chưa có mục tiêu")
+            if a_goal_rows:
+                goal_view = pd.DataFrame([{"Mục tiêu":g.get("title", "Mục tiêu"), "Đã tiết kiệm":safe_float(g.get("saved_amount")), "Mục tiêu":safe_float(g.get("target_amount")), "Tiến độ":(safe_float(g.get("saved_amount"))/safe_float(g.get("target_amount")) if safe_float(g.get("target_amount"))>0 else 0)} for g in a_goal_rows])
+                st.dataframe(goal_view.style.format({"Đã tiết kiệm":"{:,.0f} đ", "Mục tiêu":"{:,.0f} đ", "Tiến độ":"{:.1%}"}), use_container_width=True, hide_index=True)
+
+            st.markdown("#### Dự báo dòng tiền 30 / 60 / 90 ngày")
+            if not a_tx.empty:
+                recent_cutoff = pd.Timestamp.today().normalize() - pd.Timedelta(days=90)
+                recent_tx = a_tx[a_tx["transaction_date"] >= recent_cutoff].copy()
+                if not recent_tx.empty:
+                    recent_tx["month"] = recent_tx["transaction_date"].dt.to_period("M").astype(str)
+                    monthly_recent = recent_tx.pivot_table(index="month", columns="kind", values="amount", aggfunc="sum", fill_value=0)
+                    forecast_income = float(monthly_recent["income"].mean()) if "income" in monthly_recent else 0.0
+                    forecast_expense = float(monthly_recent["expense"].mean()) if "expense" in monthly_recent else 0.0
+                    forecast_source = "Trung bình các tháng có giao dịch trong 90 ngày gần đây"
+                else:
+                    forecast_income, forecast_expense = profile_income, profile_fixed_expenses + profile_variable_budget
+                    forecast_source = "Dữ liệu hồ sơ do chưa có giao dịch trong 90 ngày gần đây"
+            else:
+                forecast_income, forecast_expense = profile_income, profile_fixed_expenses + profile_variable_budget
+                forecast_source = "Dữ liệu hồ sơ do chưa có giao dịch trong khoảng lọc"
+            forecast_debt = sum(safe_float(d.get("monthly_payment")) for d in a_debt_rows)
+            forecast_net_month = forecast_income - forecast_expense - forecast_debt
+            forecast_rows = []
+            for days in (30,60,90):
+                forecast_rows.append({"Kỳ dự báo":"30 ngày" if days==30 else f"{days} ngày", "Thu nhập dự kiến":forecast_income*days/30, "Chi phí dự kiến":forecast_expense*days/30, "Trả nợ dự kiến":forecast_debt*days/30, "Dòng tiền ròng dự kiến":forecast_net_month*days/30})
+            forecast_df = pd.DataFrame(forecast_rows)
+            st.caption(f"Nguồn: {forecast_source}. Đây là ước tính tuyến tính theo dữ liệu hiện có, không phải cam kết kết quả.")
+            st.dataframe(forecast_df.style.format({c:"{:,.0f} đ" for c in forecast_df.columns if c != "Kỳ dự báo"}), use_container_width=True, hide_index=True)
+
+            st.markdown("#### Trung tâm xuất báo cáo")
+            summary_rows = [("Tổng thu", money(a_income)), ("Tổng chi", money(a_expense)), ("Dòng tiền ròng", money(a_net)), ("Tỷ lệ tiết kiệm", f"{a_saving_rate:.1%}" if a_income>0 else "N/A"), ("Tiết kiệm hồ sơ", money(profile_savings)), ("Dư nợ", money(a_debt_total)), ("Giao dịch", f"{len(a_tx):,}")]
+            summary_df = pd.DataFrame(summary_rows, columns=["Chỉ số", "Giá trị"])
+            report_sheets = {"Tong quan":summary_df, "Giao dich":a_tx.drop(columns=["month"], errors="ignore") if not a_tx.empty else pd.DataFrame(columns=["transaction_date","kind","amount","category"]), "Chi tieu":a_exp_cat, "Theo thang":a_monthly, "Du bao":forecast_df}
+            e1,e2 = st.columns(2)
+            with e1:
+                st.download_button("Tải CSV giao dịch", a_tx.to_csv(index=False).encode("utf-8-sig"), "financelife_analytics_transactions.csv", "text/csv", use_container_width=True)
+            with e2:
+                try:
+                    excel_data = analytics_excel_bytes(report_sheets)
+                    st.download_button("Tải Excel", excel_data, "financelife_analytics_report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+                except Exception as export_exc:
+                    st.error(f"Chưa tạo được Excel: {export_exc}")
     except Exception as e:
         notify_error("Không tải được Tổng quan tài chính", e)
 
