@@ -868,6 +868,16 @@ hr {border-color:rgba(111,146,190,.32)!important}
   *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* Login recovery diagnostics must remain readable */
+[data-testid="stAlert"] *,
+[data-testid="stException"] *,
+[data-testid="stCode"] pre,
+[data-testid="stCode"] code {
+  color:#F4F8FF!important;
+  opacity:1!important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -1917,24 +1927,65 @@ def profile_access_screen():
             st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
+# Database initialization is checked, but a connection failure must NOT hide the
+# profile access screen. Users should still see the app and a readable diagnostic.
+DB_INIT_ERROR = None
 try:
-    # Run DDL on every app run so old databases are repaired (including missing budgets).
     ensure_database_schema_once()
     db_execute("SELECT 1 AS ok", fetch="one")
 except Exception as e:
-    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
-    if USE_TURSO:
-        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
-    else:
-        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
-    st.code(f"{type(e).__name__}: {e}")
-    st.stop()
+    DB_INIT_ERROR = e
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
 if not st.session_state.authenticated:
+    if DB_INIT_ERROR is not None:
+        st.markdown(
+            """
+            <div style="
+                margin:12px 0 18px;padding:15px 18px;border-radius:13px;
+                background:#2A2030;border:1px solid #A66B79;border-left:4px solid #E59A79;
+                color:#FFF3F0;">
+              <div style="font-weight:800;font-size:15px;margin-bottom:5px;color:#FFFFFF">
+                FINANCELIFE chưa kết nối được cơ sở dữ liệu
+              </div>
+              <div style="font-size:13px;line-height:1.65;color:#F7DFDA">
+                Màn hình tạo/mở hồ sơ vẫn được hiển thị. Tuy nhiên, thao tác tạo hoặc mở hồ sơ
+                sẽ chưa hoạt động cho đến khi kết nối database được khôi phục.
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.expander("Xem hướng dẫn khắc phục lỗi kết nối", expanded=True):
+            if USE_TURSO:
+                st.markdown(
+                    "- Kiểm tra `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` trong Streamlit Cloud → Settings → Secrets.\n"
+                    "- Đảm bảo URL bắt đầu bằng `libsql://` và token còn hiệu lực.\n"
+                    "- Kiểm tra database Turso còn hoạt động và ứng dụng đã cài `turso-serverless`."
+                )
+            elif TURSO_CONFIG_INCOMPLETE:
+                st.markdown(
+                    "Bạn mới khai báo một trong hai biến Turso. Cần có đồng thời "
+                    "`TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN`."
+                )
+            else:
+                st.markdown(
+                    "Ứng dụng đang dùng SQLite cục bộ. Trên Streamlit Community Cloud, "
+                    "SQLite cục bộ không đảm bảo dữ liệu tồn tại sau khi ứng dụng khởi động lại. "
+                    "Hãy cấu hình Turso để lưu trữ lâu dài."
+                )
+            st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
+        if st.button("Thử kết nối lại", key="retry_database_init", use_container_width=True):
+            st.rerun()
+
     profile_access_screen()
+    st.stop()
+
+if DB_INIT_ERROR is not None:
+    st.error("Không thể xác nhận kết nối cơ sở dữ liệu. Vui lòng mở lại hồ sơ sau khi khắc phục kết nối.")
+    st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
     st.stop()
 
 # Confirm that the profile still exists before loading private data.
