@@ -243,13 +243,14 @@ st.plotly_chart = _fl_plotly_chart
 st.dataframe = _fl_dataframe
 st.table = _fl_table
 
-# Keep editable grids editable, but force Streamlit's native dark grid theme.
+# Editable grids: call Streamlit's original native method directly.
+# Do not monkey-patch st.data_editor: Streamlit reruns this module and a
+# wrapper assigned back to the singleton can recursively wrap itself.
 _FL_ORIGINAL_DATA_EDITOR = st.data_editor
-def _fl_data_editor(data=None, *args, **kwargs):
+
+def fl_data_editor(data=None, *args, **kwargs):
     kwargs.setdefault("theme", "dark")
     return _FL_ORIGINAL_DATA_EDITOR(data, *args, **kwargs)
-st.data_editor = _fl_data_editor
-
 
 st.markdown("""
 <style>
@@ -4791,7 +4792,7 @@ elif page == "🧾 Thuế TNCN Freelancer":
     st.warning("Giả định khấu trừ tại nguồn theo ngưỡng và tỷ lệ do bạn nhập; không thay thế quyết toán thuế.")
     tax_default = profile_income if profile_income > 0 else 0.0
     st.caption("Doanh thu được gợi ý từ thu nhập bình quân trong hồ sơ nếu bạn đã khai báo; hãy thay bằng doanh thu freelance chịu thuế thực tế.")
-    contracts = st.data_editor(pd.DataFrame([
+    contracts = fl_data_editor(pd.DataFrame([
         {"Hợp đồng":"Thu nhập freelance (điều chỉnh theo thực tế)","Doanh thu":tax_default,"Ngưỡng khấu trừ":2000000,"Tỷ lệ (%)":10}
     ]),num_rows="dynamic",use_container_width=True,key=f"tax_contracts_tool_{uid}_{profile_updated_key}")
     gross=0; withheld=0
@@ -4868,7 +4869,7 @@ elif page == "📄 Báo giá & Invoice":
         code=st.text_input("Mã báo giá",f"QT-{date.today():%Y%m%d}")
         bank=st.text_input("Thông tin chuyển khoản")
         vat=st.number_input("VAT (%)",0.0,30.0,0.0,.5)
-    items=st.data_editor(pd.DataFrame([
+    items=fl_data_editor(pd.DataFrame([
         {"Hạng mục":"Thiết kế bộ nhận diện","Số lượng":1,"Đơn giá":5000000},
         {"Hạng mục":"Thiết kế ấn phẩm","Số lượng":3,"Đơn giá":800000}
     ]),num_rows="dynamic",use_container_width=True,key="quote_items_tool")
@@ -4948,7 +4949,7 @@ elif page == "🎯 Personal Expense Plan":
         {"Khoản chi": "Chi phí phát sinh", "Dự toán (VNĐ)": 0},
     ])
     st.caption("Đã gợi ý ngân sách linh hoạt từ hồ sơ cá nhân. Bạn có thể thêm hoặc sửa các khoản theo kế hoạch cụ thể.")
-    costs = st.data_editor(defaults, num_rows="dynamic", use_container_width=True, key="personal_expense_plan_editor")
+    costs = fl_data_editor(defaults, num_rows="dynamic", use_container_width=True, key="personal_expense_plan_editor")
     costs["Dự toán (VNĐ)"] = pd.to_numeric(costs["Dự toán (VNĐ)"], errors="coerce").fillna(0).clip(lower=0)
     reserve = st.slider("Tỷ lệ dự phòng (%)", 0, 50, 10)
     subtotal = float(costs["Dự toán (VNĐ)"].sum())
