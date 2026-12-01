@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-FINANCELIFE 3.0
+FINANCELIFE 3.2
 Streamlit + Turso Cloud + Personal Profile Code + Rule-based Finance Chatbox + Cloudinary Images
 Run: streamlit run app.py
 """
 
 import os
+import html
 import re
 import uuid
 import sqlite3
@@ -24,7 +25,7 @@ import streamlit as st
 # PAGE CONFIG / THEME
 # =========================================================
 st.set_page_config(
-    page_title="FINANCELIFE 3.0",
+    page_title="FINANCELIFE 3.2",
     page_icon="💸",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -76,6 +77,31 @@ div[data-testid="stForm"] {background:white;border:1px solid #E5ECF4;border-radi
 .stButton>button {border-radius:10px;font-weight:700;}
 div[data-testid="stDataFrame"] {border-radius:13px;overflow:hidden;}
 hr {border-color:#E4EAF1;}
+
+/* NEO FUTURE FINTECH THEME */
+.stApp {background:radial-gradient(circle at 8% 0%,#182b58 0%,#0b1228 42%,#070d1c 100%); color:#eaf3ff;}
+[data-testid="stHeader"] {background:rgba(7,13,28,.88);}
+[data-testid="stSidebar"] {background:linear-gradient(180deg,#111b3a 0%,#0b1228 100%);border-right:1px solid #273c70;}
+[data-testid="stSidebar"] * {color:#eaf3ff;}
+[data-testid="stSidebar"] [data-testid="stButton"] > button {background:linear-gradient(120deg,#18284d,#121e3c);border:1px solid #344c82;color:#eaf3ff;box-shadow:0 5px 18px rgba(0,0,0,.18);}
+[data-testid="stSidebar"] [data-testid="stButton"] > button:hover {background:linear-gradient(120deg,#263c78,#183e62);border-color:#54d9ff;box-shadow:0 0 16px rgba(63,193,255,.2);}
+[data-testid="stSidebar"] [data-testid="stButton"] > button[kind="primary"], [data-testid="stSidebar"] [data-testid="stButton"] > button[data-testid="baseButton-primary"] {background:linear-gradient(110deg,#8c4dff,#347bff);border-color:#9b83ff;color:#fff;}
+[data-testid="stMetric"] {background:linear-gradient(145deg,rgba(26,43,82,.96),rgba(14,25,52,.96));border:1px solid #344d83;border-radius:17px;box-shadow:0 10px 28px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.04);}
+[data-testid="stMetricLabel"], [data-testid="stMetricValue"] {color:#edf6ff;}
+.hero {background:linear-gradient(115deg,#171d48 0%,#263b80 48%,#087f9a 100%);border:1px solid #5966bb;box-shadow:0 12px 35px rgba(35,104,255,.18);}
+.page-guide {background:linear-gradient(120deg,rgba(25,43,82,.96),rgba(15,33,64,.96));border:1px solid #3a548b;border-left:4px solid #48d9ff;color:#eaf3ff;}
+.page-guide strong,.section-head {color:#f1f7ff;}
+.page-guide .guide-label,.section-desc,.nav-kicker {color:#8fb8e9;}
+input,textarea,[data-baseweb="select"]>div {background-color:#101d3a!important;color:#eef6ff!important;border-color:#354d80!important;}
+[data-testid="stForm"], [data-testid="stExpander"] {background:rgba(16,29,58,.72);border:1px solid #304779;border-radius:16px;}
+[data-testid="stDataFrame"] {border:1px solid #304779;border-radius:14px;}
+.stButton>button {border:1px solid #4262a0;}
+[data-testid="stAlert"] {border-radius:13px;}
+.neon-card {background:linear-gradient(145deg,rgba(30,47,91,.94),rgba(12,25,53,.96));border:1px solid #3d5a96;border-radius:18px;padding:16px 18px;box-shadow:0 12px 30px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.05);}
+.neon-kicker {color:#77dfff;font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;}
+.neon-value {font-size:27px;font-weight:800;color:#fff;}
+.neon-glow {text-shadow:0 0 18px rgba(77,206,255,.5);}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -90,7 +116,8 @@ from cloudinary.utils import cloudinary_url
 ALLOWED_TABLES = {
     "users", "profiles", "transactions", "budgets", "goals",
     "freelancer_clients", "freelancer_projects",
-    "calendar_events", "saving_challenges", "tool_records"
+    "calendar_events", "saving_challenges", "tool_records",
+    "debt_accounts", "financial_habits", "habit_logs"
 }
 
 
@@ -228,7 +255,8 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
     # Every personal record is filtered by the currently authenticated account.
     personal_tables = {
         "profiles", "transactions", "budgets", "goals", "freelancer_clients",
-        "freelancer_projects", "calendar_events", "saving_challenges", "tool_records"
+        "freelancer_projects", "calendar_events", "saving_challenges", "tool_records",
+        "debt_accounts", "financial_habits", "habit_logs"
     }
     if current_uid and table in personal_tables:
         clauses.append("user_id = ?")
@@ -929,6 +957,46 @@ CREATE TABLE IF NOT EXISTS tool_records (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS debt_accounts (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    lender TEXT NOT NULL DEFAULT '',
+    original_amount REAL NOT NULL DEFAULT 0 CHECK (original_amount >= 0),
+    current_balance REAL NOT NULL DEFAULT 0 CHECK (current_balance >= 0),
+    annual_interest_rate REAL NOT NULL DEFAULT 0 CHECK (annual_interest_rate >= 0),
+    monthly_payment REAL NOT NULL DEFAULT 0 CHECK (monthly_payment >= 0),
+    due_day INTEGER NOT NULL DEFAULT 1,
+    start_date TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Đang trả',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS financial_habits (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Quản lý tiền',
+    target_per_week INTEGER NOT NULL DEFAULT 5,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS habit_logs (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    habit_id TEXT NOT NULL REFERENCES financial_habits(id) ON DELETE CASCADE,
+    log_date TEXT NOT NULL DEFAULT CURRENT_DATE,
+    completed INTEGER NOT NULL DEFAULT 1,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, habit_id, log_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_debts_user ON debt_accounts(user_id);
+CREATE INDEX IF NOT EXISTS idx_habits_user ON financial_habits(user_id);
+CREATE INDEX IF NOT EXISTS idx_habit_logs_user_date ON habit_logs(user_id, log_date DESC);
+
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions(user_id, transaction_date DESC);
 CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON budgets(user_id, budget_month);
 CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
@@ -1022,7 +1090,7 @@ def ensure_database_schema_once():
 def profile_access_screen():
     st.markdown("""
     <div class="hero">
-      <h1>FINANCELIFE 3.0</h1>
+      <h1>FINANCELIFE 3.2</h1>
       <p>ỨNG DỤNG QUẢN LÝ TÀI CHÍNH CÁ NHÂN</p>
       <p>Tự ghi nhận thông tin ở từng mục – hệ thống tự tính toán và tạo báo cáo riêng cho bạn.</p>
     </div>
@@ -1122,66 +1190,88 @@ except Exception as exc:
 # PERSONAL NAVIGATION – vertical button menu like the reference image
 # =========================================================
 NAV_GROUPS = [
-    ("TỔNG QUAN", [
-        ("⌂  Trang chủ", "🏠 Dashboard"),
-    ]),
-    ("HỒ SƠ & GHI CHÉP", [
-        ("◉  Hồ sơ cá nhân", "👤 Hồ sơ tài chính cá nhân"),
-        ("＋  Thu nhập của tôi", "💰 Ghi nhận thu nhập"),
-        ("－  Chi tiêu của tôi", "🧾 Ghi nhận chi tiêu"),
+    ("QUẢN LÝ THU CHI", [
+        ("⚡  Nhập giao dịch nhanh", "⚡ Smart Transaction Input"),
+        ("＋  Ghi nhận thu nhập", "💰 Ghi nhận thu nhập"),
+        ("－  Ghi nhận chi tiêu", "🧾 Ghi nhận chi tiêu"),
         ("▤  Lịch sử thu – chi", "📚 Lịch sử thu – chi"),
+        ("↻  Thu chi định kỳ", "🔁 Thu chi định kỳ"),
     ]),
-    ("KẾ HOẠCH CÁ NHÂN", [
+    ("KẾ HOẠCH TÀI CHÍNH", [
+        ("✦  Kế hoạch tổng hợp", "🧭 Kế hoạch tài chính tổng hợp"),
         ("▦  Ngân sách cá nhân", "📊 Ngân sách cá nhân"),
         ("◎  Mục tiêu tiết kiệm", "🌈 Dream Goals"),
+        ("🎯  Ưu tiên mục tiêu", "🎯 Goal Priority Planner"),
+        ("▣  Quản lý khoản nợ", "💳 Debt Manager"),
+        ("◉  Quỹ dự phòng & tài sản ròng", "🛟 Quỹ dự phòng & tài sản ròng"),
         ("▣  Lịch tài chính", "📅 Financial Calendar"),
         ("♧  Thử thách tiết kiệm", "🏆 Saving Challenge"),
+        ("✓  Thói quen tài chính", "🔥 Financial Habits"),
     ]),
-    ("CÔNG VIỆC CÁ NHÂN", [
-        ("▣  Công việc Freelancer", "💼 Freelancer Workspace"),
-    ]),
-    ("PHÂN TÍCH & CÔNG CỤ", [
+    ("PHÂN TÍCH & BÁO CÁO", [
+        ("🔔  Trung tâm cảnh báo", "🔔 Financial Alert Center"),
+        ("🗓️  Đánh giá tháng", "🗓️ Monthly Auto Review"),
+        ("◈  Sức khỏe tài chính", "💠 Financial Health Score"),
+        ("⌁  Dự báo dòng tiền", "🔮 Cashflow Forecast"),
+        ("▤  Báo cáo hàng tháng", "📑 Monthly Report"),
         ("⌁  Phân tích tài chính", "🤖 Phân tích tình hình tài chính"),
-        ("✧  Chatbox trợ lý tài chính", "💬 Trợ lý tài chính"),
-        ("∑  Tổng hợp 7 công cụ", "— 7 CÔNG CỤ TÀI CHÍNH —"),
+        ("◉  Mô phỏng What-if", "🧪 What-if Simulator"),
+    ]),
+    ("CÔNG CỤ CHUYÊN BIỆT", [
+        ("▣  Công việc Freelancer", "💼 Freelancer Workspace"),
+        ("∑  Tổng quan 7 công cụ", "— 7 CÔNG CỤ TÀI CHÍNH —"),
         ("◷  Tính giá dịch vụ", "⏱️ Rate Calculator"),
         ("▤  Ước tính thuế cá nhân", "🧾 Thuế TNCN Freelancer"),
         ("⇄  Phân bổ thu nhập", "🫙 Chia dòng tiền"),
-        ("▧  Lập báo giá", "📄 Báo giá & Invoice"),
+        ("▧  Báo giá & Invoice", "📄 Báo giá & Invoice"),
         ("％  Quy tắc 50/30/20", "⚖️ Personal Budget Split"),
         ("▱  Dự trù chi phí", "🎯 Personal Expense Plan"),
         ("↗  Tính tiền tiết kiệm", "🌱 Goal Savings Calculator"),
     ]),
-    ("HƯỚNG DẪN", [
-        ("✧  Cách sử dụng FINANCELIFE", "📘 Giới thiệu & Hướng dẫn"),
+    ("CÁ NHÂN & HỖ TRỢ", [
+        ("◉  Hồ sơ tài chính cá nhân", "👤 Hồ sơ tài chính cá nhân"),
+        ("✧  Trợ lý tài chính", "💬 Trợ lý tài chính"),
+        ("？  Hướng dẫn sử dụng", "📘 Giới thiệu & Hướng dẫn"),
     ]),
 ]
 
 with st.sidebar:
-    st.markdown("## 💸 FINANCELIFE 3.0")
+    st.markdown("## 💸 FINANCELIFE 3.2")
     st.markdown('<div class="nav-kicker">QUẢN LÝ TÀI CHÍNH CÁ NHÂN</div>', unsafe_allow_html=True)
-    st.caption(f"Hồ sơ: {st.session_state.get('display_name') or 'Cá nhân'}")
-    st.markdown('<div class="nav-kicker">KHÁM PHÁ & ĐIỀU HƯỚNG</div>', unsafe_allow_html=True)
+    st.caption(f"Xin chào, {st.session_state.get('display_name') or 'bạn'}")
     selected_page = st.session_state.get("current_page", "🏠 Dashboard")
     page = selected_page
-    for group_title, items in NAV_GROUPS:
-        st.markdown(f'<div class="nav-kicker">{group_title}</div>', unsafe_allow_html=True)
-        for label, target in items:
-            if st.button(
-                label,
-                key="nav_" + re.sub(r"[^a-zA-Z0-9]+", "_", target),
-                type="primary" if page == target else "secondary",
-                use_container_width=True,
-            ):
-                st.session_state.current_page = target
-                st.rerun()
-    st.divider()
-    if st.button("⇄  Đổi hồ sơ", key="switch_profile", use_container_width=True):
-        for key in ["authenticated", "user_id", "display_name", "current_page", "profile_code_reveal"]:
-            st.session_state.pop(key, None)
+
+    # Keep the two most frequent destinations visible; put less frequent pages in compact groups.
+    if st.button("⌂  Trang chủ", key="nav_home", type="primary" if page == "🏠 Dashboard" else "secondary", use_container_width=True):
+        st.session_state.current_page = "🏠 Dashboard"
         st.rerun()
-    with st.expander("Mã hồ sơ của tôi", expanded=False):
-        st.caption("Mã được cấp khi bạn tạo hồ sơ. Nếu bạn chưa lưu hoặc làm mất mã, có thể cấp lại mã mới.")
+    if st.button("⚡  Nhập giao dịch nhanh", key="nav_quick_transaction", type="primary" if page == "⚡ Smart Transaction Input" else "secondary", use_container_width=True):
+        st.session_state.current_page = "⚡ Smart Transaction Input"
+        st.rerun()
+
+    group_for_page = {target: title for title, items in NAV_GROUPS for _, target in items}
+    active_group = group_for_page.get(page)
+    for group_title, items in NAV_GROUPS:
+        with st.expander(group_title, expanded=(active_group == group_title)):
+            for label, target in items:
+                if st.button(
+                    label,
+                    key="nav_" + re.sub(r"[^a-zA-Z0-9]+", "_", target),
+                    type="primary" if page == target else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state.current_page = target
+                    st.rerun()
+
+    st.divider()
+    with st.expander("Tài khoản & bảo mật", expanded=False):
+        st.caption("Mỗi mã hồ sơ chỉ mở dữ liệu tài chính riêng của hồ sơ đó. Hãy giữ mã ở nơi an toàn.")
+        if st.button("⇄  Đổi hồ sơ", key="switch_profile", use_container_width=True):
+            for key in ["authenticated", "user_id", "display_name", "current_page", "profile_code_reveal"]:
+                st.session_state.pop(key, None)
+            st.rerun()
+        st.caption("Mã hồ sơ là chìa khóa truy cập. Nếu cần, bạn có thể cấp lại mã; mã cũ sẽ ngừng hoạt động.")
         if st.button("Cấp lại mã hồ sơ", key="rotate_profile_code", use_container_width=True):
             try:
                 st.session_state.profile_code_reveal = issue_new_profile_code(st.session_state.user_id)
@@ -1212,22 +1302,28 @@ if st.session_state.get("profile_code_reveal"):
             st.session_state.pop("profile_code_reveal", None)
             st.rerun()
 
-# Main page header
-st.markdown("## 💸 FINANCELIFE")
-st.caption(f"Xin chào {st.session_state.get('display_name') or 'bạn'} • Mỗi mục bạn nhập dữ liệu, hệ thống tự tổng hợp và tính kết quả riêng.")
+# Compact global context: keep the page focused and make details available on demand.
+st.caption(f"FINANCELIFE 3.2  ·  Xin chào {st.session_state.get('display_name') or 'bạn'}")
 if active_profile:
-    st.info(
-        f"Đang dùng hồ sơ của {active_profile.get('display_name') or st.session_state.get('display_name')}. "
-        f"Thu nhập bình quân đã khai báo: {money(profile_income)}; chi phí cố định: {money(profile_fixed_expenses)}; "
-        f"ngân sách linh hoạt: {money(profile_variable_budget)}. Các công cụ phù hợp sẽ tự điền các số này làm dữ liệu mặc định. "
-        "Giao dịch thu – chi vẫn cần ghi riêng theo ngày phát sinh để báo cáo phản ánh thực tế và tránh tính trùng."
-    )
+    with st.expander("Thông tin hồ sơ đang sử dụng · Xem khi cần", expanded=False):
+        st.caption(f"Hồ sơ: {active_profile.get('display_name') or st.session_state.get('display_name')}")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Thu nhập bình quân", money(profile_income))
+        c2.metric("Chi phí cố định", money(profile_fixed_expenses))
+        c3.metric("Ngân sách linh hoạt", money(profile_variable_budget))
+        st.caption("Đây là số liệu ước tính trong hồ sơ. Báo cáo thực tế chỉ tính các giao dịch bạn đã lưu, tránh cộng trùng.")
 else:
-    st.warning("Bạn chưa khai báo hồ sơ tài chính. Hãy mở mục Hồ sơ cá nhân và lưu thông tin nền trước khi dùng các phần phân tích.")
-st.divider()
+    st.warning("Bạn chưa khai báo hồ sơ nền. Hãy hoàn thành Hồ sơ tài chính cá nhân để các công cụ có thể tự điền dữ liệu phù hợp.")
 
 PAGE_GUIDES = {
     "🏠 Dashboard": ("Hệ thống tự lấy giao dịch, ngân sách và mục tiêu đã lưu; không cần nhập lại ở trang này.", "Hiển thị riêng số liệu thực tế từ giao dịch và số liệu ước tính từ hồ sơ để tránh nhầm lẫn."),
+    "⚡ Smart Transaction Input": ("Chọn mẫu giao dịch, nhập số tiền và ngày phát sinh; có thể sửa danh mục trước khi lưu.", "Tự gợi ý tên và danh mục để ghi nhận thu chi nhanh hơn; dữ liệu chỉ được lưu khi bạn xác nhận."),
+    "🔔 Financial Alert Center": ("Không cần nhập lại dữ liệu; hệ thống đọc ngân sách, khoản nợ và hồ sơ hiện tại.", "Tập trung cảnh báo vượt ngân sách, khoản nợ sắp đến hạn và quỹ dự phòng còn thiếu."),
+    "🎯 Goal Priority Planner": ("Các mục tiêu đã lưu, thời hạn, số tiền cần đạt và khả năng dòng tiền.", "Xếp thứ tự mục tiêu theo độ cấp thiết, tiến độ và khả năng thực hiện; bạn vẫn có quyền quyết định."),
+    "🗓️ Monthly Auto Review": ("Giao dịch và ngân sách của tháng hiện tại và tháng trước.", "Tự tổng kết thu chi, so sánh biến động và đưa ra một số hành động thực tế cho tháng tới."),
+    "🧭 Kế hoạch tài chính tổng hợp": ("Dùng hồ sơ, giao dịch, ngân sách, khoản nợ và mục tiêu đã lưu.", "Một kế hoạch tháng gồm dòng tiền dự kiến, ngân sách gợi ý, quỹ dự phòng, mục tiêu tiết kiệm và việc cần ưu tiên."),
+    "🛟 Quỹ dự phòng & tài sản ròng": ("Khai báo tài sản, tiền mặt/tiền gửi, khoản đầu tư và nghĩa vụ nợ.", "Tổng tài sản, tổng nợ, tài sản ròng và số tháng quỹ dự phòng có thể trang trải chi phí thiết yếu."),
+    "🔁 Thu chi định kỳ": ("Khai báo khoản lương, tiền thuê, hóa đơn, học phí hoặc khoản trả nợ lặp lại.", "Lịch thu chi dự kiến; bạn xác nhận từng khoản để tạo giao dịch thực tế, tránh ghi trùng."),
     "👤 Hồ sơ tài chính cá nhân": ("Khai báo một lần các mức bình quân, tình trạng gia đình, số con, người phụ thuộc và khoản hỗ trợ gia đình nếu có.", "Tự điền dữ liệu nền cho các công cụ và phân tích nghĩa vụ tài chính cá nhân phù hợp với hoàn cảnh gia đình."),
     "💰 Ghi nhận thu nhập": ("Tên khoản thu, số tiền, nguồn thu và ngày nhận.", "Tổng thu theo tháng, theo nguồn thu và dòng tiền cá nhân."),
     "🧾 Ghi nhận chi tiêu": ("Tên khoản chi, số tiền, danh mục và ngày chi.", "Tổng chi theo tháng, theo danh mục và mức sử dụng ngân sách."),
@@ -1237,6 +1333,12 @@ PAGE_GUIDES = {
     "📅 Financial Calendar": ("Ngày đến hạn, loại sự kiện, số tiền và ghi chú.", "Danh sách việc tài chính sắp tới để bạn chủ động chuẩn bị."),
     "🏆 Saving Challenge": ("Tên thử thách, số tiền mục tiêu và thời gian thực hiện.", "Tiến độ thực hiện thử thách tiết kiệm."),
     "💼 Freelancer Workspace": ("Khách hàng, dự án, giá trị công việc và khoản đã nhận.", "Tổng giá trị dự án, doanh thu đã nhận và khoản còn phải thu."),
+    "💠 Financial Health Score": ("Hồ sơ, thu nhập, giao dịch, khoản nợ và quỹ dự phòng.", "Điểm sức khỏe tài chính 0–100 cùng các thành phần và lý do ảnh hưởng."),
+    "🔮 Cashflow Forecast": ("Thu nhập, chi tiêu, khoản nợ và dữ liệu giao dịch gần đây.", "Dự báo dòng tiền 6 tháng theo xu hướng hoặc dữ liệu nền, có ghi rõ giả định."),
+    "💳 Debt Manager": ("Tên khoản nợ, dư nợ hiện tại, lãi suất, khoản trả và ngày đến hạn.", "Tổng dư nợ, nghĩa vụ trả hàng tháng và ước tính thời gian trả nợ."),
+    "📑 Monthly Report": ("Tháng báo cáo và các giao dịch đã ghi nhận.", "Bản tổng kết thu, chi, số dư, danh mục chi tiêu và tiến độ ngân sách."),
+    "🧪 What-if Simulator": ("Các giả định thay đổi thu nhập, chi tiêu và khoản trả nợ.", "Mô phỏng dòng tiền còn lại theo các kịch bản, không thay đổi dữ liệu thật."),
+    "🔥 Financial Habits": ("Thói quen tài chính và ngày bạn hoàn thành.", "Chuỗi ngày, tỷ lệ hoàn thành tuần và tiến độ xây dựng thói quen."),
     "🤖 Phân tích tình hình tài chính": ("Hồ sơ, thu nhập, chi tiêu, ngân sách, nợ, tiết kiệm và thông tin gia đình.", "Tỷ lệ chi tiêu, thặng dư ước tính, quỹ dự phòng và gợi ý hành động theo quy tắc."),
     "💬 Trợ lý tài chính": ("Câu hỏi của bạn về thu nhập, chi tiêu, ngân sách, tiết kiệm, nợ hoặc nghĩa vụ gia đình.", "Phân tích theo quy tắc có sẵn từ dữ liệu của hồ sơ đang mở; không cần API key và không gửi dữ liệu ra dịch vụ AI bên ngoài."),
     "⏱️ Rate Calculator": ("Thu nhập mong muốn, số giờ làm việc, chi phí và ngày làm việc.", "Giá dịch vụ gợi ý theo giờ, ngày và dự án."),
@@ -1332,11 +1434,149 @@ if page == "📘 Giới thiệu & Hướng dẫn":
     st.caption("Cả mục Phân tích tài chính và Chatbox trợ lý tài chính đều xử lý dữ liệu bằng công thức/quy tắc Python tích hợp sẵn. Chatbox không phải mô hình AI tạo sinh, không cần API key và không gửi dữ liệu ra dịch vụ bên ngoài.")
 
 # =========================================================
+# PERSONAL FINANCIAL PLAN + EMERGENCY FUND/NET WORTH + RECURRING ITEMS
+# =========================================================
+if page == "🧭 Kế hoạch tài chính tổng hợp":
+    heading("Kế hoạch tài chính của tôi", "Một trang tổng hợp từ hồ sơ và dữ liệu đã nhập. Đây là kế hoạch tham khảo, có thể điều chỉnh theo thực tế.")
+    tx = db_select("transactions", order=("transaction_date", True), limit=2000)
+    debts = db_select("debt_accounts", limit=300)
+    goals = db_select("goals", limit=300)
+    month = date.today().strftime("%Y-%m")
+    mtx = [x for x in tx if str(x.get("transaction_date", "")).startswith(month)]
+    actual_income = sum(safe_float(x.get("amount")) for x in mtx if x.get("kind") == "income")
+    actual_expense = sum(safe_float(x.get("amount")) for x in mtx if x.get("kind") == "expense")
+    baseline_income = profile_income
+    baseline_cost = profile_fixed_expenses + profile_variable_budget + safe_float(active_profile.get("family_support_monthly"))
+    debt_monthly = sum(safe_float(x.get("monthly_payment")) for x in debts) or safe_float(active_profile.get("monthly_debt_payment"))
+    planned_surplus = baseline_income - baseline_cost - debt_monthly
+    st.markdown("#### 1. Bức tranh tài chính từ hồ sơ")
+    metrics([("Thu nhập nền/tháng", money(baseline_income), "Mức bình quân khai báo"), ("Chi phí & hỗ trợ", money(baseline_cost), "Mức dự kiến từ hồ sơ"), ("Trả nợ/tháng", money(debt_monthly), "Từ danh sách nợ hoặc hồ sơ"), ("Dư địa dự kiến", money(planned_surplus), "Thu nhập trừ chi phí và trả nợ")])
+    st.markdown("#### 2. Kết quả thực tế trong tháng")
+    metrics([("Thu đã ghi", money(actual_income), "Giao dịch thực tế"), ("Chi đã ghi", money(actual_expense), "Giao dịch thực tế"), ("Dòng tiền thực tế", money(actual_income-actual_expense), "Không cộng số ước tính từ hồ sơ")])
+    if baseline_income <= 0:
+        st.warning("Hãy hoàn thành hồ sơ và khai báo thu nhập để tạo kế hoạch cá nhân.")
+    else:
+        essentials = profile_fixed_expenses + safe_float(active_profile.get("family_support_monthly")) + debt_monthly
+        flexible = profile_variable_budget
+        reserve_target = essentials * 3
+        reserve_now = safe_float(active_profile.get("emergency_fund"))
+        saving_capacity = max(0, planned_surplus)
+        st.markdown("#### 3. Kế hoạch đề xuất tháng này")
+        plan_rows = [
+            {"Hạng mục":"Chi phí thiết yếu + hỗ trợ gia đình + trả nợ", "Số tiền/tháng":essentials, "Căn cứ":"Hồ sơ và khoản nợ"},
+            {"Hạng mục":"Chi linh hoạt", "Số tiền/tháng":flexible, "Căn cứ":"Ngân sách linh hoạt đã khai báo"},
+            {"Hạng mục":"Tiết kiệm / mục tiêu", "Số tiền/tháng":saving_capacity, "Căn cứ":"Phần dư dự kiến, cần xác nhận theo dòng tiền thực tế"},
+        ]
+        st.dataframe(pd.DataFrame(plan_rows).style.format({"Số tiền/tháng":"{:,.0f} đ"}), use_container_width=True, hide_index=True)
+        st.markdown("#### 4. Việc nên ưu tiên")
+        actions=[]
+        if planned_surplus < 0: actions.append("Rà soát chi phí và nghĩa vụ nợ vì ngân sách dự kiến đang âm.")
+        if reserve_target > 0 and reserve_now < reserve_target: actions.append(f"Tăng dần quỹ dự phòng hướng tới {money(reserve_target)} (mốc tham khảo 3 tháng chi phí thiết yếu).")
+        if not goals: actions.append("Tạo ít nhất một mục tiêu tiết kiệm có số tiền và thời hạn cụ thể.")
+        if len(mtx) < 5: actions.append("Ghi nhận giao dịch thường xuyên để các báo cáo phản ánh sát thực tế hơn.")
+        if not actions: actions.append("Duy trì ngân sách hiện tại và kiểm tra chênh lệch thực tế vào cuối tháng.")
+        for i,a in enumerate(actions,1): st.write(f"{i}. {a}")
+        st.caption("Kế hoạch được tạo từ dữ liệu hiện có; không tự tạo giao dịch và không tự chuyển tiền. Hãy điều chỉnh các giả định trước khi áp dụng.")
+        if st.button("Lưu bản kế hoạch tháng", key="save_integrated_plan"):
+            save_tool_record("integrated_monthly_plan", f"Kế hoạch {month}", {"month":month,"baseline_income":baseline_income,"baseline_cost":baseline_cost,"debt_monthly":debt_monthly,"planned_surplus":planned_surplus,"actions":actions})
+            st.success("Đã lưu bản kế hoạch vào hồ sơ của bạn.")
+
+elif page == "🛟 Quỹ dự phòng & tài sản ròng":
+    heading("Quỹ dự phòng & tài sản ròng", "Theo dõi số tiền dự phòng và bức tranh tài sản trừ nợ. Các số liệu ở đây là do bạn khai báo.")
+    assets = db_select("tool_records", filters=[("eq",("tool_key","net_worth_snapshot"))], order=("created_at",True), limit=1)
+    latest = assets[0].get("payload",{}) if assets else {}
+    c1,c2=st.columns(2)
+    with c1:
+        cash=st.number_input("Tiền mặt và tiền gửi (VNĐ)",min_value=0.0,value=safe_float(latest.get("cash",profile_savings)),step=500000.0)
+        investments=st.number_input("Đầu tư/tài sản tài chính (VNĐ)",min_value=0.0,value=safe_float(latest.get("investments",0)),step=500000.0)
+        other_assets=st.number_input("Tài sản khác (VNĐ)",min_value=0.0,value=safe_float(latest.get("other_assets",0)),step=500000.0)
+    with c2:
+        other_debts=st.number_input("Khoản nợ khác chưa khai báo (VNĐ)",min_value=0.0,value=safe_float(latest.get("other_debts",0)),step=500000.0)
+        essential_monthly=st.number_input("Chi phí thiết yếu/tháng (VNĐ)",min_value=0.0,value=max(0.0,profile_fixed_expenses+safe_float(active_profile.get("family_support_monthly"))),step=250000.0)
+        reserve=st.number_input("Quỹ dự phòng hiện có (VNĐ)",min_value=0.0,value=safe_float(active_profile.get("emergency_fund")),step=500000.0)
+    debt_rows=db_select("debt_accounts",limit=300)
+    debt_total=sum(safe_float(x.get("current_balance")) for x in debt_rows)+safe_float(active_profile.get("debt_balance"))+other_debts
+    # Avoid double-counting profile debt if detailed debt records exist.
+    if debt_rows and safe_float(active_profile.get("debt_balance"))>0: debt_total=sum(safe_float(x.get("current_balance")) for x in debt_rows)+other_debts
+    total_assets=cash+investments+other_assets
+    net_worth=total_assets-debt_total
+    months_covered=reserve/essential_monthly if essential_monthly>0 else 0
+    reserve_goal=essential_monthly*3
+    metrics([("Tổng tài sản",money(total_assets),"Tiền + đầu tư + tài sản khác"),("Tổng nợ",money(debt_total),"Khoản nợ chi tiết và nợ khác"),("Tài sản ròng",money(net_worth),"Tổng tài sản trừ tổng nợ"),("Quỹ dự phòng",f"{months_covered:.1f} tháng","Theo chi phí thiết yếu khai báo")])
+    st.progress(min(1.0,reserve/reserve_goal) if reserve_goal else 0.0,text=f"Mục tiêu dự phòng 3 tháng: {money(reserve_goal)} • Đạt {reserve/reserve_goal:.0%}" if reserve_goal else "Hãy nhập chi phí thiết yếu để tính mục tiêu dự phòng.")
+    if st.button("Lưu cập nhật tài sản ròng",type="primary",key="save_net_worth"):
+        save_tool_record("net_worth_snapshot","Cập nhật tài sản ròng",{"cash":cash,"investments":investments,"other_assets":other_assets,"other_debts":other_debts,"essential_monthly":essential_monthly,"emergency_fund":reserve,"total_assets":total_assets,"total_debt":debt_total,"net_worth":net_worth})
+        st.success("Đã lưu số liệu tài sản ròng riêng cho hồ sơ hiện tại.")
+    st.caption("Nếu số dư tiền mặt đã nằm trong tiết kiệm ở hồ sơ, hãy dùng cùng một con số, không cộng lặp ở mục tài sản khác.")
+
+elif page == "🔁 Thu chi định kỳ":
+    heading("Thu chi định kỳ", "Khai báo các khoản lặp lại một lần. Mỗi kỳ bạn xác nhận phát sinh để tạo giao dịch thực tế, tránh ghi trùng.")
+    with st.form(f"recurring_form_{uid}"):
+        c1,c2=st.columns(2)
+        with c1:
+            recurring_title=st.text_input("Tên khoản định kỳ",placeholder="Ví dụ: Lương, tiền thuê nhà, Internet")
+            recurring_kind=st.selectbox("Loại",["income","expense"],format_func=lambda x:"Thu nhập" if x=="income" else "Chi tiêu")
+            recurring_amount=st.number_input("Số tiền mỗi kỳ (VNĐ)",min_value=0.0,step=100000.0)
+        with c2:
+            recurring_category=st.selectbox("Danh mục",["Lương","Freelance","Nhà ở","Ăn uống","Điện nước","Internet/điện thoại","Học tập","Trả nợ","Hỗ trợ gia đình","Khác"])
+            recurring_day=st.number_input("Ngày dự kiến trong tháng",1,28,1)
+            recurring_note=st.text_input("Ghi chú")
+        add_recurring=st.form_submit_button("Lưu khoản định kỳ",type="primary")
+    if add_recurring and recurring_title.strip() and recurring_amount>0:
+        save_tool_record("recurring_item",recurring_title.strip(),{"title":recurring_title.strip(),"kind":recurring_kind,"amount":recurring_amount,"category":recurring_category,"day":int(recurring_day),"note":recurring_note,"active":True})
+        st.success("Đã lưu khoản định kỳ."); st.rerun()
+    recurring=db_select("tool_records",filters=[("eq",("tool_key","recurring_item"))],order=("created_at",True),limit=300)
+    if recurring:
+        st.markdown("#### Các khoản định kỳ đã khai báo")
+        for item in recurring:
+            payload=item.get("payload",{})
+            with st.container(border=True):
+                st.write(f"**{payload.get('title',item.get('title'))}** · {('Thu' if payload.get('kind')=='income' else 'Chi')} · {money(payload.get('amount'))}/tháng · ngày {payload.get('day')}")
+                period=f"{date.today():%Y-%m}-{int(payload.get('day',1)):02d}"
+                exists=db_select("transactions",filters=[("eq",("title",payload.get("title"))), ("eq",("transaction_date",period))],limit=1)
+                if exists:
+                    st.success("Khoản này đã được ghi nhận trong kỳ hiện tại.")
+                elif st.button("Xác nhận phát sinh kỳ này",key=f"confirm_rec_{item.get('id')}_{period}"):
+                    db_insert("transactions",{"user_id":uid,"title":payload.get("title"),"kind":payload.get("kind"),"amount":payload.get("amount"),"category":payload.get("category"),"transaction_date":period,"note":payload.get("note","Khoản định kỳ")})
+                    st.success("Đã tạo giao dịch thực tế."); st.rerun()
+    else: st.info("Chưa có khoản thu/chi định kỳ nào.")
+
+# =========================================================
 # DASHBOARD
 # =========================================================
 if page == "🏠 Dashboard":
     current_month = date.today().strftime("%Y-%m")
-    heading("Tổng quan tài chính tháng này", "FINANCELIFE tách rõ số liệu dự kiến trong hồ sơ và giao dịch thực tế bạn đã ghi nhận.")
+    display_name = st.session_state.get("display_name") or "bạn"
+    st.markdown(
+        '<div class="neon-card" style="margin-bottom:16px;padding:26px 28px;position:relative;overflow:hidden">'
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">'
+        '<div style="max-width:760px">'
+        '<div class="neon-kicker">FINANCELIFE 3.2 · PERSONAL FINANCE MANAGEMENT</div>'
+        '<div class="neon-value neon-glow" style="font-size:clamp(27px,4vw,40px);margin:8px 0">Chào mừng quay trở lại!</div>'
+        '<div style="color:#d8e8ff;font-size:17px;font-weight:650">Chào ' + html.escape(str(display_name)) + ' 👋</div>'
+        '<div style="color:#a9c5e9;font-size:14px;line-height:1.7;margin-top:8px">FINANCELIFE giúp bạn quản lý thu nhập, kiểm soát chi tiêu, lập ngân sách và xây dựng kế hoạch tài chính cá nhân từ chính dữ liệu bạn cung cấp.</div>'
+        '</div><div style="font-size:64px;filter:drop-shadow(0 0 20px rgba(70,210,255,.55))">💠</div></div>'
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">'
+        '<span class="neon-chip">✦ Theo dõi tài chính</span><span class="neon-chip">⌁ Phân tích dòng tiền</span><span class="neon-chip">◎ Lập kế hoạch cá nhân</span>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown("### Bắt đầu với FINANCELIFE")
+    st.caption("Bạn không cần sử dụng tất cả chức năng cùng lúc. Hãy làm theo 3 bước dưới đây; hệ thống sẽ tự tổng hợp dữ liệu đã lưu để cập nhật các phần phân tích.")
+    step_cols = st.columns(3)
+    steps = [
+        ("01 · Khai báo", "Hoàn thiện hồ sơ tài chính, thu nhập, chi phí, gia đình và mục tiêu.", "👤 Hồ sơ tài chính cá nhân", "Mở hồ sơ cá nhân"),
+        ("02 · Ghi nhận", "Dùng biểu mẫu nhanh để ghi khoản thu hoặc chi thực tế khi phát sinh.", "⚡ Smart Transaction Input", "Nhập giao dịch nhanh"),
+        ("03 · Theo dõi", "Xem ngân sách, kế hoạch, điểm sức khỏe và dự báo tài chính của bạn.", "🧭 Kế hoạch tài chính tổng hợp", "Xem kế hoạch"),
+    ]
+    for col, (title, desc, target, button_label) in zip(step_cols, steps):
+        with col:
+            st.markdown(f'<div class="neon-card" style="height:160px;padding:16px"><div class="neon-kicker">{title}</div><div style="color:#d8e8ff;font-size:13px;line-height:1.6;margin-top:10px">{desc}</div></div>', unsafe_allow_html=True)
+            if st.button(button_label, key="home_step_"+re.sub(r"[^a-zA-Z0-9]+", "_", target), use_container_width=True):
+                st.session_state.current_page = target
+                st.rerun()
+    st.markdown("### Bức tranh tài chính của bạn")
+    heading("Tổng quan tài chính tháng này", "Các chỉ số bên dưới giúp bạn hiểu tháng này mình đã thu bao nhiêu, chi bao nhiêu và còn lại bao nhiêu. Số liệu hồ sơ là dự kiến; giao dịch đã lưu là thực tế.")
     try:
         tx = db_select("transactions", order=("transaction_date", True), limit=2000)
         goals = db_select("goals", order=("created_at", True))
@@ -1431,6 +1671,30 @@ if page == "🏠 Dashboard":
             show = month_df.sort_values("transaction_date", ascending=False).head(8)
             cols = [c for c in ["transaction_date", "title", "kind", "category", "amount"] if c in show.columns]
             st.dataframe(show[cols], use_container_width=True, hide_index=True)
+        st.markdown("#### Bắt đầu nhanh – 3 việc quan trọng")
+        quick_cols = st.columns(3)
+        with quick_cols[0]:
+            st.markdown("**⚡ Ghi nhận ngay**")
+            st.caption("Nhập khoản thu hoặc chi mới bằng mẫu có sẵn.")
+            if st.button("Nhập giao dịch nhanh", key="home_quick_tx", use_container_width=True):
+                st.session_state.current_page = "⚡ Smart Transaction Input"; st.rerun()
+        with quick_cols[1]:
+            st.markdown("**🔔 Kiểm tra cảnh báo**")
+            st.caption("Xem ngân sách, khoản nợ và quỹ dự phòng.")
+            if st.button("Xem cảnh báo", key="home_alerts", use_container_width=True):
+                st.session_state.current_page = "🔔 Financial Alert Center"; st.rerun()
+        with quick_cols[2]:
+            st.markdown("**🗓️ Nhìn lại tháng**")
+            st.caption("Xem kết quả và điều chỉnh kế hoạch tháng sau.")
+            if st.button("Đánh giá tháng", key="home_review", use_container_width=True):
+                st.session_state.current_page = "🗓️ Monthly Auto Review"; st.rerun()
+        st.markdown("#### FINANCELIFE giúp bạn làm gì?")
+        purpose_cols = st.columns(3)
+        purpose_cols[0].markdown("**💰 Quản lý**\n\nGhi nhận thu nhập, chi tiêu và các khoản định kỳ.")
+        purpose_cols[1].markdown("**📊 Hiểu rõ**\n\nTheo dõi ngân sách, nợ, tiết kiệm và sức khỏe tài chính.")
+        purpose_cols[2].markdown("**🎯 Chủ động**\n\nLập kế hoạch, dự báo dòng tiền và theo dõi mục tiêu.")
+        st.caption("Lưu ý: FINANCELIFE hỗ trợ quản lý và lập kế hoạch dựa trên dữ liệu bạn nhập; các con số dự báo là ước tính, không phải cam kết về kết quả tài chính.")
+
         if tx:
             with st.expander("Xem tổng hợp từ tất cả giao dịch đã ghi nhận"):
                 all_income = float(tdf.loc[tdf["kind"] == "income", "amount"].sum())
@@ -2146,6 +2410,254 @@ elif page == "💬 Trợ lý tài chính":
         notify_error("Không tải được chatbox trợ lý tài chính", exc)
 
 # =========================================================
+# NEO FUTURE FINANCIAL FEATURES
+# =========================================================
+elif page == "💠 Financial Health Score":
+    heading("Financial Health Score", "Điểm sức khỏe tài chính 0–100 được tính minh bạch từ dữ liệu của hồ sơ hiện tại.")
+    try:
+        tx_rows = db_select("transactions", order=("transaction_date", True), limit=2000)
+        debts = db_select("debt_accounts", order=("created_at", False), limit=300)
+        budgets_now = db_select("budgets", filters=[("eq", ("budget_month", date.today().strftime("%Y-%m")))], limit=300)
+        df = pd.DataFrame(tx_rows)
+        if not df.empty:
+            df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0)
+            df["transaction_date"] = pd.to_datetime(df["transaction_date"], errors="coerce")
+            month_df = df[df["transaction_date"].dt.strftime("%Y-%m") == date.today().strftime("%Y-%m")]
+            inc = float(month_df.loc[month_df.kind == "income", "amount"].sum())
+            exp = float(month_df.loc[month_df.kind == "expense", "amount"].sum())
+        else:
+            month_df = pd.DataFrame(); inc = exp = 0.0
+        income_base = inc if inc > 0 else profile_income
+        expense_base = exp if len(month_df) else (profile_fixed_expenses + profile_variable_budget + safe_float(active_profile.get("family_support_monthly")))
+        debt_balance_total = sum(safe_float(d.get("current_balance")) for d in debts)
+        debt_payment = sum(safe_float(d.get("monthly_payment")) for d in debts)
+        if not debts:
+            debt_balance_total = safe_float(active_profile.get("debt_balance"))
+            debt_payment = safe_float(active_profile.get("monthly_debt_payment"))
+        emergency = safe_float(active_profile.get("emergency_fund"))
+        # Transparent weighted score: cashflow 30, reserve 25, debt burden 20, budget discipline 15, data completeness 10.
+        cash_score = 15 if income_base <= 0 else max(0, min(30, 30 * (1 - max(0, expense_base) / max(income_base, 1))))
+        monthly_essential = max(1, safe_float(active_profile.get("fixed_expenses")) + safe_float(active_profile.get("family_support_monthly")))
+        reserve_months = emergency / monthly_essential
+        reserve_score = min(25, reserve_months / 6 * 25)
+        debt_ratio = debt_payment / max(income_base, 1)
+        debt_score = 20 if debt_payment <= 0 else max(0, 20 * (1 - min(debt_ratio / .5, 1)))
+        planned = sum(safe_float(b.get("planned_amount")) for b in budgets_now)
+        actual_budget_exp = exp
+        budget_score = 12 if planned <= 0 else max(0, 15 * (1 - max(0, actual_budget_exp - planned) / max(planned, 1)))
+        completeness = sum([bool(active_profile), income_base > 0, len(tx_rows) >= 5, bool(debts) or safe_float(active_profile.get("debt_balance")) > 0, emergency > 0])
+        data_score = completeness / 5 * 10
+        score = round(cash_score + reserve_score + debt_score + budget_score + data_score)
+        score = max(0, min(100, score))
+        a,b = st.columns([1,2])
+        with a:
+            st.markdown(f'<div class="neon-card" style="text-align:center"><div class="neon-kicker">FINANCIAL HEALTH SCORE</div><div class="neon-value neon-glow" style="font-size:64px">{score}<span style="font-size:22px">/100</span></div><div style="color:#80ddff">{"Rất tốt" if score>=80 else "Khá ổn" if score>=65 else "Cần cải thiện" if score>=45 else "Cần chú ý"}</div></div>', unsafe_allow_html=True)
+            st.progress(score/100)
+        with b:
+            st.markdown("#### Các thành phần điểm")
+            parts = pd.DataFrame([{"Tiêu chí":"Dòng tiền", "Điểm":round(cash_score,1),"Tối đa":30},{"Tiêu chí":"Quỹ dự phòng", "Điểm":round(reserve_score,1),"Tối đa":25},{"Tiêu chí":"Nghĩa vụ nợ", "Điểm":round(debt_score,1),"Tối đa":20},{"Tiêu chí":"Ngân sách", "Điểm":round(budget_score,1),"Tối đa":15},{"Tiêu chí":"Độ đầy đủ dữ liệu", "Điểm":round(data_score,1),"Tối đa":10}])
+            st.dataframe(parts, use_container_width=True, hide_index=True)
+        st.caption("Phương pháp: điểm tổng hợp theo trọng số dòng tiền 30%, quỹ dự phòng 25%, nghĩa vụ nợ 20%, ngân sách 15%, độ đầy đủ dữ liệu 10%. Đây là chỉ số tham khảo nội bộ, không phải xếp hạng tín dụng.")
+        if reserve_months < 1: st.warning("Quỹ dự phòng đang dưới 1 tháng chi phí thiết yếu. Hãy bổ sung số dư quỹ nếu bạn có nhưng chưa khai báo.")
+        if debt_ratio > .35: st.warning("Khoản trả nợ hàng tháng đang chiếm tỷ trọng cao so với thu nhập được dùng để tính.")
+        if len(tx_rows) < 5: st.info("Điểm hiện tại có độ tin cậy hạn chế vì bạn chưa có ít nhất 5 giao dịch. Hãy tiếp tục ghi chép để kết quả sát thực tế hơn.")
+    except Exception as exc: notify_error("Không tính được Financial Health Score", exc)
+
+elif page == "🔮 Cashflow Forecast":
+    heading("Dự báo dòng tiền 6 tháng", "Dự báo tham khảo từ trung bình giao dịch gần đây hoặc thông tin nền trong hồ sơ.")
+    try:
+        tx_rows=db_select("transactions",order=("transaction_date",True),limit=2000)
+        df=pd.DataFrame(tx_rows)
+        if not df.empty:
+            df["amount"]=pd.to_numeric(df["amount"],errors="coerce").fillna(0)
+            df["transaction_date"]=pd.to_datetime(df["transaction_date"],errors="coerce")
+            df=df.dropna(subset=["transaction_date"])
+            df["month"]=df.transaction_date.dt.to_period("M").astype(str)
+            recent=df[df.transaction_date >= (pd.Timestamp.today().normalize()-pd.Timedelta(days=90))]
+        else: recent=pd.DataFrame()
+        if not recent.empty:
+            monthly=recent.pivot_table(index="month",columns="kind",values="amount",aggfunc="sum",fill_value=0)
+            avg_income=float(monthly["income"].mean()) if "income" in monthly else 0
+            avg_expense=float(monthly["expense"].mean()) if "expense" in monthly else 0
+            source="Trung bình các tháng có giao dịch trong 90 ngày gần đây"
+        else:
+            avg_income=profile_income
+            avg_expense=profile_fixed_expenses+profile_variable_budget+safe_float(active_profile.get("family_support_monthly"))
+            source="Ước tính từ hồ sơ cá nhân; chưa có đủ giao dịch thực tế"
+        debts=db_select("debt_accounts",limit=300)
+        debt_pay=sum(safe_float(x.get("monthly_payment")) for x in debts) if debts else safe_float(active_profile.get("monthly_debt_payment"))
+        avg_expense=max(0,avg_expense)
+        st.info(f"Nguồn dữ liệu: {source}. Dự báo giả định thu nhập và chi phí bình quân giữ nguyên, chưa tính sự kiện bất thường hoặc lạm phát.")
+        metrics([("Thu nhập bình quân dùng dự báo",money(avg_income),""),("Chi phí bình quân dùng dự báo",money(avg_expense),""),("Khoản trả nợ/tháng",money(debt_pay),"Được trừ riêng nếu chưa bao gồm trong chi phí hồ sơ.")])
+        start_balance=safe_float(active_profile.get("savings_balance"))
+        months=[]; running=start_balance
+        for i in range(1,7):
+            m=(pd.Timestamp.today().to_period("M")+i).strftime("%Y-%m")
+            net=avg_income-avg_expense-debt_pay
+            running += net
+            months.append({"Tháng":m,"Thu nhập dự báo":avg_income,"Chi phí dự báo":avg_expense,"Trả nợ":debt_pay,"Dòng tiền ròng":net,"Số dư lũy kế ước tính":running})
+        fdf=pd.DataFrame(months)
+        st.plotly_chart(px.line(fdf,x="Tháng",y="Số dư lũy kế ước tính",markers=True,title="Số dư lũy kế dự báo"),use_container_width=True)
+        st.dataframe(fdf.style.format({c:"{:,.0f} đ" for c in fdf.columns if c!="Tháng"}),use_container_width=True,hide_index=True)
+        st.download_button("Tải dự báo CSV",fdf.to_csv(index=False).encode("utf-8-sig"),"financelife_cashflow_forecast.csv","text/csv")
+    except Exception as exc: notify_error("Không dự báo được dòng tiền",exc)
+
+elif page == "💳 Debt Manager":
+    heading("Quản lý khoản nợ", "Theo dõi từng khoản vay, dư nợ, lãi suất, lịch trả và nghĩa vụ hàng tháng.")
+    with st.form(f"debt_add_{uid}"):
+        c1,c2=st.columns(2)
+        with c1:
+            debt_name=st.text_input("Tên khoản nợ",placeholder="Ví dụ: Vay mua laptop")
+            lender=st.text_input("Ngân hàng / người cho vay",placeholder="Không bắt buộc")
+            original=st.number_input("Số tiền vay ban đầu (VNĐ)",min_value=0.0,step=1000000.0)
+            balance=st.number_input("Dư nợ hiện tại (VNĐ)",min_value=0.0,step=500000.0)
+        with c2:
+            rate=st.number_input("Lãi suất năm (%)",min_value=0.0,max_value=100.0,step=.5)
+            payment=st.number_input("Khoản trả hàng tháng (VNĐ)",min_value=0.0,step=250000.0)
+            due=st.number_input("Ngày đến hạn hàng tháng",1,31,10)
+            start=st.date_input("Ngày bắt đầu",value=date.today())
+        note=st.text_input("Ghi chú")
+        submitted=st.form_submit_button("＋ Thêm khoản nợ",type="primary",use_container_width=True)
+    if submitted:
+        if not debt_name.strip(): st.error("Hãy nhập tên khoản nợ.")
+        else:
+            try:
+                insert_owned("debt_accounts",{"name":debt_name.strip(),"lender":lender.strip(),"original_amount":original,"current_balance":balance,"annual_interest_rate":rate,"monthly_payment":payment,"due_day":int(due),"start_date":start.isoformat(),"note":note,"status":"Đang trả"})
+                st.success("Đã thêm khoản nợ."); st.rerun()
+            except Exception as exc: notify_error("Không lưu được khoản nợ",exc)
+    try:
+        debts=db_select("debt_accounts",order=("created_at",True),limit=300)
+        total=sum(safe_float(d.get("current_balance")) for d in debts); monthly=sum(safe_float(d.get("monthly_payment")) for d in debts)
+        metrics([("Tổng dư nợ",money(total),""),("Nghĩa vụ trả hàng tháng",money(monthly),""),("Số khoản nợ",str(len(debts)),"")])
+        for debt in debts:
+            with st.expander(f"{debt.get('name')} • Dư nợ {money(debt.get('current_balance'))}"):
+                c1,c2=st.columns(2)
+                with c1:
+                    new_balance=st.number_input("Cập nhật dư nợ (VNĐ)",min_value=0.0,value=safe_float(debt.get("current_balance")),step=250000.0,key=f"debt_bal_{debt['id']}")
+                    new_payment=st.number_input("Khoản trả/tháng",min_value=0.0,value=safe_float(debt.get("monthly_payment")),step=100000.0,key=f"debt_pay_{debt['id']}")
+                with c2:
+                    annual_rate=safe_float(debt.get("annual_interest_rate"))
+                    st.write(f"Lãi suất: {annual_rate:.2f}%/năm")
+                    st.write(f"Ngày đến hạn: ngày {debt.get('due_day',1)} hàng tháng")
+                    monthly_rate=annual_rate/1200
+                    if new_payment <= new_balance*monthly_rate and new_balance > 0 and monthly_rate > 0:
+                        st.warning("Khoản trả hiện tại chưa đủ bù lãi ước tính mỗi tháng.")
+                    elif new_payment > 0 and new_balance > 0:
+                        if monthly_rate == 0:
+                            payoff_months=new_balance/new_payment
+                        else:
+                            ratio=1-monthly_rate*new_balance/new_payment
+                            payoff_months=(-__import__("math").log(ratio)/__import__("math").log(1+monthly_rate)) if ratio>0 else None
+                        if payoff_months:
+                            st.caption(f"Thời gian trả hết ước tính: khoảng {int(__import__('math').ceil(payoff_months))} tháng, giả định lãi suất và khoản trả không đổi.")
+                if st.button("Lưu cập nhật",key=f"save_debt_{debt['id']}"):
+                    db_update("debt_accounts",debt["id"],{"current_balance":new_balance,"monthly_payment":new_payment}); st.success("Đã cập nhật."); st.rerun()
+                if st.button("Xóa khoản nợ",key=f"del_debt_{debt['id']}"):
+                    db_delete("debt_accounts",debt["id"]); st.rerun()
+        if not debts: st.info("Chưa có khoản nợ nào. Nếu không có nợ, bạn không cần thêm dữ liệu.")
+    except Exception as exc: notify_error("Không tải được khoản nợ",exc)
+
+elif page == "📑 Monthly Report":
+    heading("Báo cáo tài chính hàng tháng", "Tổng hợp giao dịch thực tế, ngân sách và tiến độ mục tiêu trong tháng bạn chọn.")
+    report_month=st.date_input("Chọn tháng báo cáo",value=date.today().replace(day=1),key="monthly_report_month").strftime("%Y-%m")
+    try:
+        rows=db_select("transactions",order=("transaction_date",True),limit=2000)
+        df=pd.DataFrame(rows)
+        if not df.empty:
+            df["amount"]=pd.to_numeric(df["amount"],errors="coerce").fillna(0)
+            mdf=df[df.transaction_date.astype(str).str.startswith(report_month)]
+            inc=float(mdf.loc[mdf.kind=="income","amount"].sum()); exp=float(mdf.loc[mdf.kind=="expense","amount"].sum())
+        else: mdf=pd.DataFrame(); inc=exp=0.0
+        budgets=db_select("budgets",filters=[("eq",("budget_month",report_month))],limit=300)
+        planned=sum(safe_float(x.get("planned_amount")) for x in budgets)
+        goals=db_select("goals",limit=300)
+        metrics([("Tổng thu",money(inc),"Giao dịch thực tế"),("Tổng chi",money(exp),"Giao dịch thực tế"),("Dòng tiền ròng",money(inc-exp),"Thu trừ chi"),("Ngân sách đã lập",money(planned),"")])
+        if not mdf.empty:
+            expenses_df=mdf[mdf.kind=="expense"]
+            if not expenses_df.empty:
+                by_cat=expenses_df.groupby("category",as_index=False).amount.sum().sort_values("amount",ascending=False)
+                st.plotly_chart(px.bar(by_cat,x="category",y="amount",title="Chi tiêu theo danh mục"),use_container_width=True)
+                st.dataframe(by_cat.style.format({"amount":"{:,.0f} đ"}),use_container_width=True,hide_index=True)
+            st.markdown("#### Giao dịch trong kỳ")
+            st.dataframe(mdf[[c for c in ["transaction_date","title","kind","category","amount","note"] if c in mdf.columns]],use_container_width=True,hide_index=True)
+        else: st.info("Chưa có giao dịch thực tế trong tháng này. Báo cáo chưa thể kết luận xu hướng chi tiêu.")
+        st.markdown("#### Mục tiêu tiết kiệm đang theo dõi")
+        if goals:
+            gdf=pd.DataFrame(goals); gdf["Tiến độ"]=(pd.to_numeric(gdf.saved_amount,errors="coerce").fillna(0)/pd.to_numeric(gdf.target_amount,errors="coerce").replace(0,1)).clip(0,1)
+            st.dataframe(gdf[["name","target_amount","saved_amount","Tiến độ"]].style.format({"target_amount":"{:,.0f} đ","saved_amount":"{:,.0f} đ","Tiến độ":"{:.1%}"}),use_container_width=True,hide_index=True)
+        report_payload=mdf.to_csv(index=False).encode("utf-8-sig") if not mdf.empty else b""
+        st.download_button("Tải giao dịch báo cáo CSV",report_payload,f"financelife_report_{report_month}.csv","text/csv",disabled=mdf.empty)
+    except Exception as exc: notify_error("Không tạo được báo cáo tháng",exc)
+
+elif page == "🧪 What-if Simulator":
+    heading("What-if Simulator", "Thử thay đổi các giả định để xem dòng tiền có thể biến động ra sao. Mô phỏng không sửa dữ liệu đã lưu.")
+    baseline_income=profile_income
+    baseline_expense=profile_fixed_expenses+profile_variable_budget+safe_float(active_profile.get("family_support_monthly"))
+    debt_pay= safe_float(active_profile.get("monthly_debt_payment"))
+    debts=db_select("debt_accounts",limit=300)
+    if debts: debt_pay=sum(safe_float(d.get("monthly_payment")) for d in debts)
+    if baseline_income<=0:
+        st.warning("Hãy khai báo thu nhập bình quân trong hồ sơ trước khi mô phỏng.")
+    else:
+        st.caption(f"Kịch bản cơ sở lấy từ hồ sơ: thu nhập {money(baseline_income)}, chi phí {money(baseline_expense)}, trả nợ {money(debt_pay)} mỗi tháng.")
+        c1,c2=st.columns(2)
+        with c1:
+            income_change=st.slider("Thay đổi thu nhập (%)",-50,100,0,5)
+            expense_change=st.slider("Thay đổi chi phí (%)",-50,100,0,5)
+        with c2:
+            extra_payment=st.number_input("Trả nợ thêm mỗi tháng (VNĐ)",min_value=0.0,value=0.0,step=250000.0)
+            months=st.slider("Thời gian mô phỏng (tháng)",1,24,6)
+        new_income=baseline_income*(1+income_change/100)
+        new_expense=baseline_expense*(1+expense_change/100)
+        net=new_income-new_expense-debt_pay-extra_payment
+        metrics([("Thu nhập giả định",money(new_income),""),("Chi phí giả định",money(new_expense),""),("Dòng tiền ròng/tháng",money(net),"Sau khoản trả nợ"),("Tích lũy thay đổi trong kỳ",money(net*months),f"{months} tháng, chưa tính lãi suất")])
+        if net<0: st.error("Kịch bản này tạo dòng tiền âm. Hãy thử giảm chi phí hoặc điều chỉnh mức trả nợ thêm.")
+        else: st.success("Kịch bản này có dòng tiền dương theo các giả định bạn chọn.")
+        scen=pd.DataFrame([{"Kịch bản":"Hiện tại","Thu nhập":baseline_income,"Chi phí":baseline_expense,"Trả nợ":debt_pay,"Dòng tiền":baseline_income-baseline_expense-debt_pay},{"Kịch bản":"Giả định","Thu nhập":new_income,"Chi phí":new_expense,"Trả nợ":debt_pay+extra_payment,"Dòng tiền":net}])
+        st.plotly_chart(px.bar(scen,x="Kịch bản",y="Dòng tiền",color="Kịch bản",title="So sánh dòng tiền hiện tại và giả định"),use_container_width=True)
+
+elif page == "🔥 Financial Habits":
+    heading("Financial Habit Tracker", "Xây dựng thói quen tài chính nhỏ, đều đặn và có thể đo lường.")
+    with st.form(f"habit_add_{uid}"):
+        c1,c2=st.columns([2,1])
+        with c1: habit_name=st.text_input("Tên thói quen",placeholder="Ví dụ: Ghi lại chi tiêu mỗi ngày")
+        with c2:
+            habit_category=st.selectbox("Nhóm",["Ghi chép","Tiết kiệm","Kiểm soát chi tiêu","Học tập tài chính"])
+            target_week=st.number_input("Mục tiêu lần/tuần",1,7,5)
+        add_habit=st.form_submit_button("＋ Tạo thói quen",type="primary",use_container_width=True)
+    if add_habit:
+        if habit_name.strip():
+            insert_owned("financial_habits",{"name":habit_name.strip(),"category":habit_category,"target_per_week":int(target_week)})
+            st.success("Đã tạo thói quen."); st.rerun()
+        else: st.error("Hãy nhập tên thói quen.")
+    try:
+        habits=db_select("financial_habits",order=("created_at",False),limit=200)
+        logs=db_select("habit_logs",order=("log_date",True),limit=1000)
+        week_start=(date.today()-timedelta(days=date.today().weekday())).isoformat()
+        week_logs=[x for x in logs if str(x.get("log_date",""))>=week_start and safe_float(x.get("completed"))==1]
+        weekly_target=sum(int(safe_float(h.get("target_per_week"))) for h in habits)
+        completion_rate=min(1.0,len(week_logs)/weekly_target) if weekly_target else 0.0
+        metrics([("Thói quen đang theo dõi",str(len(habits)),""),("Lần hoàn thành tuần này",str(len(week_logs)),""),("Tiến độ mục tiêu tuần",f"{completion_rate:.0%}","")])
+        if weekly_target:
+            st.progress(completion_rate, text="Tiến độ hoàn thành mục tiêu thói quen tuần này")
+        for h in habits:
+            with st.container(border=True):
+                st.markdown(f"**{h.get('name')}** · {h.get('category')} · mục tiêu {h.get('target_per_week')} lần/tuần")
+                done_today=any(x.get("habit_id")==h.get("id") and x.get("log_date")==date.today().isoformat() and safe_float(x.get("completed"))==1 for x in logs)
+                if done_today: st.success("Bạn đã hoàn thành hôm nay.")
+                elif st.button("✓ Đánh dấu hoàn thành hôm nay",key=f"habit_done_{h['id']}"):
+                    try:
+                        db_insert("habit_logs",{"user_id":uid,"habit_id":h["id"],"log_date":date.today().isoformat(),"completed":1,"note":""})
+                        st.rerun()
+                    except Exception as exc:
+                        if "unique" in str(exc).lower(): st.info("Thói quen đã được đánh dấu hôm nay.")
+                        else: notify_error("Không lưu được nhật ký thói quen",exc)
+                recent=[x for x in logs if x.get("habit_id")==h.get("id") and safe_float(x.get("completed"))==1]
+                st.caption(f"Đã hoàn thành {len(recent)} lần tổng cộng.")
+        if not habits: st.info("Chưa có thói quen. Hãy tạo thói quen đầu tiên ở phía trên.")
+    except Exception as exc: notify_error("Không tải được thói quen tài chính",exc)
+
+# =========================================================
 # ORIGINAL 7 FINANCIAL TOOLS
 # =========================================================
 elif page == "— 7 CÔNG CỤ TÀI CHÍNH —":
@@ -2187,10 +2699,11 @@ elif page == "🧾 Thuế TNCN Freelancer":
     heading("Ước tính thuế thu nhập cá nhân", "Nhập doanh thu và các giả định của bạn để ước tính số thuế. Kết quả chỉ dùng để tham khảo.")
     st.info("Cách hiểu: nhập doanh thu, khoản giảm trừ, bảo hiểm và thuế suất giả định. Công cụ tính thu nhập tính thuế rồi ước tính số thuế tương ứng; cần đối chiếu quy định hiện hành cho trường hợp thực tế.")
     st.warning("Giả định khấu trừ tại nguồn theo ngưỡng và tỷ lệ do bạn nhập; không thay thế quyết toán thuế.")
+    tax_default = profile_income if profile_income > 0 else 0.0
+    st.caption("Doanh thu được gợi ý từ thu nhập bình quân trong hồ sơ nếu bạn đã khai báo; hãy thay bằng doanh thu freelance chịu thuế thực tế.")
     contracts = st.data_editor(pd.DataFrame([
-        {"Hợp đồng":"Dự án A","Doanh thu":12000000,"Ngưỡng khấu trừ":2000000,"Tỷ lệ (%)":10},
-        {"Hợp đồng":"Dự án B","Doanh thu":8000000,"Ngưỡng khấu trừ":2000000,"Tỷ lệ (%)":10}
-    ]),num_rows="dynamic",use_container_width=True,key="tax_contracts_tool")
+        {"Hợp đồng":"Thu nhập freelance (điều chỉnh theo thực tế)","Doanh thu":tax_default,"Ngưỡng khấu trừ":2000000,"Tỷ lệ (%)":10}
+    ]),num_rows="dynamic",use_container_width=True,key=f"tax_contracts_tool_{uid}_{profile_updated_key}")
     gross=0; withheld=0
     for _,r in contracts.iterrows():
         amount=safe_float(r.get("Doanh thu")); threshold=safe_float(r.get("Ngưỡng khấu trừ")); rate=safe_float(r.get("Tỷ lệ (%)"))/100
@@ -2339,12 +2852,12 @@ elif page == "⚖️ Personal Budget Split":
 elif page == "🎯 Personal Expense Plan":
     heading("Dự trù chi phí mục tiêu cá nhân", "Lập danh sách các khoản tiền bạn dự kiến cần chi cho một kế hoạch cá nhân và tính tổng ngân sách cần chuẩn bị.")
     plan_name = st.text_input("Tên kế hoạch", value="Kế hoạch cá nhân của tôi", placeholder="Ví dụ: Du lịch, học tập, mua laptop, chuyển nhà")
+    flexible_default = profile_variable_budget if profile_variable_budget > 0 else 0.0
     defaults = pd.DataFrame([
-        {"Khoản chi": "Chi phí chính", "Dự toán (VNĐ)": 10000000},
-        {"Khoản chi": "Di chuyển", "Dự toán (VNĐ)": 1000000},
-        {"Khoản chi": "Ăn uống / sinh hoạt", "Dự toán (VNĐ)": 1500000},
-        {"Khoản chi": "Chi phí phát sinh", "Dự toán (VNĐ)": 1000000},
+        {"Khoản chi": "Chi phí linh hoạt theo hồ sơ", "Dự toán (VNĐ)": flexible_default},
+        {"Khoản chi": "Chi phí phát sinh", "Dự toán (VNĐ)": 0},
     ])
+    st.caption("Đã gợi ý ngân sách linh hoạt từ hồ sơ cá nhân. Bạn có thể thêm hoặc sửa các khoản theo kế hoạch cụ thể.")
     costs = st.data_editor(defaults, num_rows="dynamic", use_container_width=True, key="personal_expense_plan_editor")
     costs["Dự toán (VNĐ)"] = pd.to_numeric(costs["Dự toán (VNĐ)"], errors="coerce").fillna(0).clip(lower=0)
     reserve = st.slider("Tỷ lệ dự phòng (%)", 0, 50, 10)
@@ -2392,6 +2905,197 @@ elif page == "🌱 Goal Savings Calculator":
             })
             st.success("Đã lưu lộ trình.")
         except Exception as e: notify_error("Không lưu được",e)
+
+# =========================================================
+# SMART TRANSACTION INPUT – quick templates, one-confirmation workflow
+# =========================================================
+elif page == "⚡ Smart Transaction Input":
+    heading("Nhập giao dịch nhanh", "Ghi nhận một khoản thu hoặc chi trong vài giây. Chọn mẫu để hệ thống tự điền tên và danh mục; bạn chỉ cần kiểm tra số tiền rồi xác nhận.")
+    templates = {
+        "Ăn uống": ("expense", "Ăn uống", "Bữa ăn"),
+        "Di chuyển": ("expense", "Di chuyển", "Xăng xe / đi lại"),
+        "Mua sắm": ("expense", "Mua sắm", "Mua sắm cá nhân"),
+        "Hóa đơn": ("expense", "Hóa đơn", "Thanh toán hóa đơn"),
+        "Lương": ("income", "Lương", "Lương tháng"),
+        "Freelance": ("income", "Freelance", "Thu nhập dự án"),
+        "Khác": ("expense", "Khác", "Giao dịch khác"),
+    }
+    chosen_template = st.selectbox("Chọn mẫu giao dịch", list(templates), key="quick_tx_template")
+    t_kind, t_category, t_title = templates[chosen_template]
+    with st.form("quick_transaction_form", clear_on_submit=True):
+        a,b = st.columns(2)
+        with a:
+            quick_kind = st.radio("Loại giao dịch", ["Chi tiêu", "Thu nhập"], index=0 if t_kind == "expense" else 1, horizontal=True)
+            quick_title = st.text_input("Tên giao dịch", value=t_title)
+            quick_amount = st.number_input("Số tiền (VNĐ)", min_value=0.0, value=0.0, step=10000.0, format="%.0f")
+        with b:
+            quick_categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Lương", "Freelance", "Kinh doanh", "Hoa hồng", "Thưởng", "Khác"]
+            quick_category = st.selectbox("Danh mục", quick_categories, index=quick_categories.index(t_category) if t_category in quick_categories else 0)
+            quick_date = st.date_input("Ngày phát sinh", value=date.today())
+            quick_note = st.text_input("Ghi chú (không bắt buộc)")
+        quick_save = st.form_submit_button("Lưu giao dịch", type="primary", use_container_width=True)
+    if quick_save:
+        if not quick_title.strip() or quick_amount <= 0:
+            st.error("Nhập tên giao dịch và số tiền lớn hơn 0 trước khi lưu.")
+        else:
+            try:
+                insert_owned("transactions", {"title": quick_title.strip(), "kind": "income" if quick_kind == "Thu nhập" else "expense", "amount": quick_amount, "category": quick_category, "transaction_date": quick_date.isoformat(), "note": quick_note})
+                st.success("Đã lưu giao dịch. Các báo cáo và cảnh báo sẽ tự cập nhật.")
+                st.rerun()
+            except Exception as e:
+                notify_error("Không lưu được giao dịch", e)
+    st.caption("Lưu ý: mẫu chỉ giúp điền nhanh, không tự tạo giao dịch. FINANCELIFE chỉ ghi dữ liệu sau khi bạn nhấn Lưu giao dịch.")
+    try:
+        recent = db_select("transactions", order=("transaction_date", True), limit=5)
+        if recent:
+            st.markdown("#### 5 giao dịch gần đây")
+            rdf = pd.DataFrame(recent)
+            rdf["Loại"] = rdf["kind"].map({"income":"Thu nhập", "expense":"Chi tiêu"})
+            st.dataframe(rdf[["transaction_date", "title", "Loại", "category", "amount"]], use_container_width=True, hide_index=True)
+    except Exception as e:
+        notify_error("Không tải được giao dịch gần đây", e)
+
+# =========================================================
+# FINANCIAL ALERT CENTER – actionable alerts from saved data
+# =========================================================
+elif page == "🔔 Financial Alert Center":
+    heading("Trung tâm cảnh báo tài chính", "Một nơi tổng hợp những việc bạn nên chú ý. Cảnh báo được tạo từ dữ liệu đã lưu, không tự thay đổi giao dịch hay ngân sách.")
+    today = date.today(); month_key = today.strftime("%Y-%m")
+    alerts = []
+    try:
+        txs = db_select("transactions", limit=2000)
+        budgets_now = db_select("budgets", filters=[("eq", ("budget_month", month_key))], limit=500)
+        debt_rows = db_select("debt_accounts", limit=500)
+        df = pd.DataFrame(txs)
+        if not df.empty:
+            df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0)
+            df = df[df["transaction_date"].astype(str).str.startswith(month_key)]
+        spent_by_cat = df[df["kind"] == "expense"].groupby("category")["amount"].sum().to_dict() if not df.empty else {}
+        for bgt in budgets_now:
+            cap = safe_float(bgt.get("planned_amount")); used = safe_float(spent_by_cat.get(bgt.get("category"), 0))
+            ratio = used / cap if cap > 0 else 0
+            if cap > 0 and ratio >= 1:
+                alerts.append(("critical", "Đã vượt ngân sách", f"{bgt.get('category')}: đã chi {money(used)}, vượt hạn mức {money(cap)}."))
+            elif cap > 0 and ratio >= .8:
+                alerts.append(("warning", "Sắp chạm ngân sách", f"{bgt.get('category')}: đã dùng {ratio:.0%} ngân sách ({money(used)} / {money(cap)})."))
+        due_soon = []
+        for d in debt_rows:
+            due_day = int(safe_float(d.get("due_day"), 1) or 1)
+            due_day = max(1, min(due_day, 28))
+            due_date = today.replace(day=due_day)
+            if due_date < today:
+                next_month = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+                due_date = next_month.replace(day=min(due_day, 28))
+            days = (due_date - today).days
+            if safe_float(d.get("current_balance")) > 0 and 0 <= days <= 7:
+                due_soon.append((d.get("name") or "Khoản nợ", days, safe_float(d.get("monthly_payment"))))
+        for name, days, payment in due_soon:
+            alerts.append(("warning", "Khoản nợ sắp đến hạn", f"{name}: còn {days} ngày; khoản trả định kỳ khai báo {money(payment)}."))
+        reserve = safe_float(active_profile.get("emergency_fund"))
+        essentials = safe_float(active_profile.get("fixed_expenses")) + safe_float(active_profile.get("family_support_monthly")) + safe_float(active_profile.get("monthly_debt_payment"))
+        target_reserve = essentials * 3
+        if essentials > 0 and reserve < target_reserve:
+            alerts.append(("warning", "Quỹ dự phòng chưa đạt mốc 3 tháng", f"Hiện có {money(reserve)}; mốc tham khảo 3 tháng nghĩa vụ thiết yếu là {money(target_reserve)}."))
+        if not budgets_now:
+            alerts.append(("info", "Chưa có ngân sách tháng này", "Tạo ngân sách để FINANCELIFE có thể theo dõi mức sử dụng và cảnh báo sớm."))
+        if not alerts:
+            st.success("Chưa phát hiện cảnh báo từ dữ liệu hiện có. Hãy tiếp tục cập nhật giao dịch để kết quả sát thực tế hơn.")
+        else:
+            for level, title, detail in alerts:
+                if level == "critical": st.error(f"**{title}** — {detail}")
+                elif level == "warning": st.warning(f"**{title}** — {detail}")
+                else: st.info(f"**{title}** — {detail}")
+        st.markdown("#### Việc nên làm tiếp theo")
+        st.write("1. Mở Ngân sách cá nhân để điều chỉnh hạn mức nếu cần.\n2. Kiểm tra khoản nợ và lịch đến hạn.\n3. Ưu tiên bổ sung quỹ dự phòng từ phần dòng tiền còn lại.")
+        st.caption("Cảnh báo dựa trên dữ liệu bạn đã nhập; ngày đến hạn hoặc số dư không được khai báo sẽ không thể tạo cảnh báo chính xác.")
+    except Exception as e:
+        notify_error("Không tổng hợp được cảnh báo", e)
+
+# =========================================================
+# GOAL PRIORITY PLANNER – transparent and user-overridable ranking
+# =========================================================
+elif page == "🎯 Goal Priority Planner":
+    heading("Ưu tiên mục tiêu tài chính", "FINANCELIFE gợi ý thứ tự dựa trên thời hạn, tiến độ và dòng tiền. Đây là gợi ý hỗ trợ ra quyết định, bạn có thể thay đổi thứ tự theo hoàn cảnh thực tế.")
+    try:
+        goals = db_select("goals", order=("due_date", False), limit=500)
+        txs = db_select("transactions", limit=2000)
+        txdf = pd.DataFrame(txs)
+        this_month = date.today().strftime("%Y-%m")
+        if not txdf.empty:
+            txdf["amount"] = pd.to_numeric(txdf["amount"], errors="coerce").fillna(0)
+            txdf = txdf[txdf["transaction_date"].astype(str).str.startswith(this_month)]
+            inc = float(txdf.loc[txdf["kind"] == "income", "amount"].sum())
+            exp = float(txdf.loc[txdf["kind"] == "expense", "amount"].sum())
+            surplus = inc - exp
+        else:
+            surplus = profile_income - profile_fixed_expenses - profile_variable_budget - safe_float(active_profile.get("family_support_monthly")) - safe_float(active_profile.get("monthly_debt_payment"))
+        if not goals:
+            st.info("Bạn chưa có mục tiêu nào. Hãy tạo mục tiêu trong mục Mục tiêu tiết kiệm; trang này sẽ tự xếp hạng sau khi có dữ liệu.")
+        else:
+            scored=[]
+            for g in goals:
+                target=max(0,safe_float(g.get("target_amount"))); saved=max(0,safe_float(g.get("saved_amount")))
+                progress=min(saved/target,1) if target else 0
+                due=str(g.get("due_date") or "")[:10]
+                days=None
+                try: days=(date.fromisoformat(due)-date.today()).days if due else None
+                except Exception: pass
+                urgency=30 if days is not None and days <= 30 else 20 if days is not None and days <= 90 else 10 if days is not None and days <= 365 else 0
+                importance=20 if any(k in str(g.get("goal_type","")).lower() for k in ["khẩn", "học", "nợ", "nhà", "sức khỏe"]) else 10
+                feasibility=20 if surplus > 0 and target-saved <= surplus*12 else 5 if surplus > 0 else 0
+                score=urgency+importance+feasibility+progress*20
+                scored.append({"Mục tiêu":g.get("name"),"Loại":g.get("goal_type"),"Tiến độ":f"{progress:.0%}","Còn thiếu":target-saved,"Hạn hoàn thành":due or "Chưa đặt", "Điểm ưu tiên":round(score),"_id":g.get("id")})
+            ranked=sorted(scored,key=lambda x:x["Điểm ưu tiên"],reverse=True)
+            for i,g in enumerate(ranked,1):
+                with st.container(border=True):
+                    c1,c2=st.columns([4,1]); c1.markdown(f"**{i}. {g['Mục tiêu']}**")
+                    c1.caption(f"{g['Loại'] or 'Mục tiêu cá nhân'} • Tiến độ {g['Tiến độ']} • Hạn: {g['Hạn hoàn thành']}")
+                    c2.metric("Điểm gợi ý",g["Điểm ưu tiên"])
+                    c1.write(f"Số tiền còn thiếu: {money(g['Còn thiếu'])}")
+            st.caption("Điểm ưu tiên là quy tắc tham khảo (thời hạn 30%, mức độ thiết yếu 20%, khả năng dòng tiền 20%, tiến độ 20% và phần còn lại theo tính cấp thiết). Không phải đánh giá tuyệt đối; hãy ưu tiên nghĩa vụ thiết yếu và tình huống cá nhân trước.")
+            st.metric("Dòng tiền tháng ước tính / đã ghi nhận", money(surplus), help="Dùng giao dịch thực tế tháng này; nếu chưa có giao dịch thì dùng mức nền hồ sơ.")
+    except Exception as e:
+        notify_error("Không xếp hạng được mục tiêu", e)
+
+# =========================================================
+# MONTHLY AUTO REVIEW – current month vs previous month
+# =========================================================
+elif page == "🗓️ Monthly Auto Review":
+    heading("Đánh giá tài chính tháng", "Tự động tổng kết tháng hiện tại, so sánh với tháng trước và đưa ra gợi ý điều chỉnh. Báo cáo chỉ dựa trên giao dịch thực tế đã lưu.")
+    try:
+        rows=db_select("transactions",order=("transaction_date",True),limit=2000)
+        df=pd.DataFrame(rows)
+        current=date.today().replace(day=1)
+        previous=(current-timedelta(days=1)).replace(day=1)
+        def month_summary(frame, key):
+            part=frame[frame["transaction_date"].astype(str).str.startswith(key)] if not frame.empty else pd.DataFrame()
+            income=float(part.loc[part["kind"]=="income","amount"].sum()) if not part.empty else 0.0
+            expense=float(part.loc[part["kind"]=="expense","amount"].sum()) if not part.empty else 0.0
+            return income,expense,income-expense,part
+        if not df.empty:
+            df["amount"]=pd.to_numeric(df["amount"],errors="coerce").fillna(0)
+        ci,ce,cb,cdf=month_summary(df,current.strftime("%Y-%m"))
+        pi,pe,pb,pdf=month_summary(df,previous.strftime("%Y-%m"))
+        metrics([("Thu tháng này",money(ci),"Giao dịch thu đã ghi nhận."),("Chi tháng này",money(ce),"Giao dịch chi đã ghi nhận."),("Dòng tiền ròng",money(cb),"Thu trừ chi thực tế."),("Tháng trước",money(pb),"Dòng tiền ròng tháng trước.")])
+        if not cdf.empty:
+            st.markdown("#### Cơ cấu chi tiêu tháng này")
+            cat=cdf[cdf["kind"]=="expense"].groupby("category",as_index=False)["amount"].sum().sort_values("amount",ascending=False)
+            if not cat.empty: st.dataframe(cat,use_container_width=True,hide_index=True)
+        st.markdown("#### Nhận xét và đề xuất cho tháng tới")
+        recommendations=[]
+        if cb<0: recommendations.append("Dòng tiền tháng này đang âm: rà soát chi tiêu không thiết yếu và xác định khoản có thể hoãn.")
+        elif ci>0 and ce/ci>=.8: recommendations.append("Tỷ lệ chi/thu từ 80% trở lên: đặt giới hạn cho 1–2 nhóm chi linh hoạt lớn nhất.")
+        elif ci>0: recommendations.append("Dòng tiền đang dương: chuyển một phần thặng dư sang quỹ dự phòng hoặc mục tiêu quan trọng.")
+        else: recommendations.append("Chưa có giao dịch thu thực tế trong tháng: hãy cập nhật giao dịch để báo cáo phản ánh đúng tình hình.")
+        if pi>0 and ci<pi: recommendations.append("Thu nhập ghi nhận thấp hơn tháng trước: kiểm tra các nguồn thu biến động và chuẩn bị ngân sách thận trọng.")
+        if pe>0 and ce>pe: recommendations.append("Chi tiêu cao hơn tháng trước: xem nhóm danh mục tăng mạnh trước khi điều chỉnh toàn bộ ngân sách.")
+        for rec in recommendations: st.info(rec)
+        st.caption(f"Kỳ so sánh: {current.strftime('%m/%Y')} với {previous.strftime('%m/%Y')}. Nếu tháng chưa kết thúc, số liệu tháng này là tạm thời và có thể thay đổi khi bạn thêm giao dịch.")
+        if st.button("Tải báo cáo tháng dạng CSV",type="secondary"):
+            export=cdf[[c for c in ["transaction_date","title","kind","category","amount","note"] if c in cdf.columns]]
+            st.download_button("Tải CSV",export.to_csv(index=False).encode("utf-8-sig"),file_name=f"financelife_review_{current.strftime('%Y_%m')}.csv",mime="text/csv")
+    except Exception as e:
+        notify_error("Không tạo được đánh giá tháng",e)
 
 # =========================================================
 # PROFILE
