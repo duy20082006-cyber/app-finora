@@ -2061,6 +2061,7 @@ except Exception as e:
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
+# LOGIN ENTRY POINT: show email/password login + registration before loading private pages.
 if not st.session_state.authenticated:
     auth_screen()
     st.stop()
