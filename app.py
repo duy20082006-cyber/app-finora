@@ -868,6 +868,37 @@ hr {border-color:rgba(111,146,190,.32)!important}
   *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* FINANCELIFE DIAGNOSTIC MODE: remove all animated background layers */
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"],
+[data-testid="stMainBlockContainer"] {
+  background:#081326!important;
+  background-image:linear-gradient(135deg,#081326 0%,#0D1B33 52%,#101A32 100%)!important;
+}
+.stApp::before,
+.stApp::after {
+  content:none!important;
+  display:none!important;
+  animation:none!important;
+  background:none!important;
+  opacity:0!important;
+}
+.profile-access-hero::before,
+.profile-access-hero::after,
+.profile-access-hero .coin,
+.profile-access-hero .sparkline path,
+.fl-home-hero::before,
+.fl-home-hero::after {
+  animation:none!important;
+}
+*,*::before,*::after {
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
