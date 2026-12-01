@@ -243,13 +243,29 @@ st.plotly_chart = _fl_plotly_chart
 st.dataframe = _fl_dataframe
 st.table = _fl_table
 
-# Editable grids: call the DeltaGenerator instance method directly.
-# The module-level st.data_editor may have been monkey-patched by an older
-# app version in a still-running Streamlit process. st._main.data_editor
-# bypasses that module attribute and reaches Streamlit's native method.
+# Editable grids: call Streamlit's native DeltaGenerator method directly.
+# Do not pass `theme`: st.data_editor does not expose a theme parameter.
+# Adapt width arguments across Streamlit versions to avoid TypeError after
+# upgrades (older versions use use_container_width; newer versions use width).
 def fl_data_editor(data=None, *args, **kwargs):
-    kwargs.setdefault("theme", "dark")
     native_editor = getattr(st._main, "data_editor")
+    kwargs.pop("theme", None)
+    try:
+        import inspect
+        params = inspect.signature(native_editor).parameters
+    except (TypeError, ValueError):
+        params = {}
+
+    if "use_container_width" in kwargs and params:
+        fill = kwargs.pop("use_container_width")
+        if "use_container_width" not in params and "width" in params:
+            kwargs.setdefault("width", "stretch" if fill else "content")
+
+    if params:
+        accepts_extra = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        if not accepts_extra:
+            kwargs = {k: v for k, v in kwargs.items() if k in params}
+
     return native_editor(data, *args, **kwargs)
 
 st.markdown("""
