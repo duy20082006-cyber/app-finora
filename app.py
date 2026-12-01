@@ -3395,8 +3395,10 @@ with st.sidebar:
                     type="primary" if page == target else "secondary",
                     use_container_width=True,
                 ):
+                    # Do not mutate nav_search_query after its text_input has
+                    # been instantiated in this rerun; Streamlit raises
+                    # StreamlitWidgetAlreadyInstantiatedError in that case.
                     st.session_state.current_page = target
-                    st.session_state.nav_search_query = ""
                     st.rerun()
     if nav_query and visible_count == 0:
         st.info("Không tìm thấy chức năng phù hợp. Thử từ khóa ngắn hơn.")
