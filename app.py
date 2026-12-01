@@ -2045,25 +2045,57 @@ def profile_access_screen():
             st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
+# Initialize the database without hiding the authentication screen on failure.
+# The login/register UI is always rendered for unauthenticated visitors.
+DB_INIT_ERROR = None
 try:
-    # Run DDL on every app run so old databases are repaired (including missing budgets).
     ensure_database_schema_once()
     db_execute("SELECT 1 AS ok", fetch="one")
 except Exception as e:
-    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
-    if USE_TURSO:
-        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
-    else:
-        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
-    st.code(f"{type(e).__name__}: {e}")
-    st.stop()
+    DB_INIT_ERROR = e
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
-# LOGIN ENTRY POINT: show email/password login + registration before loading private pages.
+# LOGIN ENTRY POINT: this is the only entry to private pages for signed-out users.
 if not st.session_state.authenticated:
+    if DB_INIT_ERROR is not None:
+        st.markdown(
+            """
+            <div class="fl-callout" style="border-left:4px solid #E4A36C;background:rgba(74,43,36,.72)">
+              <strong>FINANCELIFE chưa kết nối được cơ sở dữ liệu</strong><br>
+              Màn hình đăng nhập vẫn hoạt động, nhưng đăng nhập/đăng ký cần Turso kết nối thành công.
+              Hãy kiểm tra Secrets của ứng dụng trước khi thử lại.
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.expander("Chi tiết lỗi kết nối database", expanded=False):
+            if USE_TURSO:
+                st.markdown(
+                    "- Kiểm tra `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` trong Streamlit Cloud → Settings → Secrets.\n"
+                    "- URL cần bắt đầu bằng `libsql://`; kiểm tra token còn hiệu lực và database đang hoạt động."
+                )
+            elif TURSO_CONFIG_INCOMPLETE:
+                st.markdown("Cần khai báo đồng thời `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN`.")
+            else:
+                st.markdown(
+                    "Ứng dụng hiện dùng SQLite cục bộ. Trên Streamlit Community Cloud, "
+                    "SQLite cục bộ không bảo đảm dữ liệu bền vững sau khi khởi động lại."
+                )
+            st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
+        if st.button("Thử kết nối database lại", key="retry_db_before_login", use_container_width=True):
+            st.rerun()
+
     auth_screen()
+    st.stop()
+
+# A signed-in session must have a live database connection before private data is loaded.
+if DB_INIT_ERROR is not None:
+    st.error("Không thể truy cập dữ liệu tài khoản vì database đang mất kết nối.")
+    st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
+    if st.button("Thử lại kết nối", key="retry_db_signed_in"):
+        st.rerun()
     st.stop()
 
 # Confirm that the profile still exists before loading private data.
