@@ -128,6 +128,271 @@ input,textarea,[data-baseweb="select"]>div {background-color:#101d3a!important;c
 .profile-info-note{background:rgba(39,117,177,.16);border:1px solid rgba(103,184,255,.38);border-radius:13px;padding:13px 15px;color:#e8f4ff;font-size:13px;line-height:1.6;margin:12px 0}.profile-small-note{color:#c5d5ef;font-size:12px;line-height:1.65;margin-top:11px}
 @media(max-width:800px){.profile-access-hero{padding:24px 21px;min-height:235px}.profile-access-hero .sparkline{right:14px;bottom:12px;width:145px;opacity:.5}.profile-access-hero .coin.one{right:18%;top:20px}.profile-access-hero .coin.two{right:9%;top:88px}}
 
+
+/* =========================================================
+   FINANCELIFE 3.2 — GLOBAL CONTRAST & CONSISTENT UI PATCH
+   ========================================================= */
+:root {
+  --fl-bg: #080f20;
+  --fl-panel: #111d38;
+  --fl-panel-2: #152545;
+  --fl-border: #344b78;
+  --fl-text: #f3f7ff;
+  --fl-muted: #b7c7e2;
+  --fl-cyan: #69dcff;
+  --fl-blue: #4c8dff;
+  --fl-violet: #8b68ff;
+  --fl-amber: #e8bd70;
+}
+html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+  color: var(--fl-text) !important;
+}
+.stApp {
+  background:
+    radial-gradient(ellipse at 8% 5%, rgba(42,77,153,.34), transparent 42%),
+    radial-gradient(ellipse at 92% 16%, rgba(0,139,161,.20), transparent 36%),
+    linear-gradient(145deg,#080f20 0%,#0b1530 54%,#091326 100%) !important;
+  color: var(--fl-text) !important;
+}
+/* Subtle financial data-stream motion behind every page */
+.stApp::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.25;
+  background-image:
+    radial-gradient(circle at 12% 22%, rgba(105,220,255,.75) 0 1px, transparent 2px),
+    radial-gradient(circle at 78% 32%, rgba(232,189,112,.55) 0 1px, transparent 2px),
+    radial-gradient(circle at 56% 82%, rgba(105,220,255,.55) 0 1px, transparent 2px),
+    repeating-linear-gradient(115deg, transparent 0 72px, rgba(120,166,235,.045) 73px 74px);
+  background-size: 420px 420px, 560px 560px, 490px 490px, auto;
+  animation: flMarketDrift 34s linear infinite;
+}
+@keyframes flMarketDrift {
+  from { background-position: 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: 90px -65px, -80px 75px, 60px 100px, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stApp::before { animation:none !important; }
+  *, *::before, *::after { scroll-behavior:auto !important; }
+}
+/* Keep Streamlit content above the decorative background */
+[data-testid="stAppViewContainer"] > .main,
+[data-testid="stMain"], [data-testid="stSidebar"] {
+  position:relative;
+  z-index:1;
+}
+/* Global headings and prose: no low-contrast inherited navy/grey text */
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5,
+.stApp [data-testid="stMarkdownContainer"] h1,
+.stApp [data-testid="stMarkdownContainer"] h2,
+.stApp [data-testid="stMarkdownContainer"] h3,
+.stApp [data-testid="stMarkdownContainer"] h4 {
+  color:#f4f7ff !important;
+  font-weight:750 !important;
+}
+.stApp p, .stApp li, .stApp label,
+.stApp [data-testid="stMarkdownContainer"] p,
+.stApp [data-testid="stWidgetLabel"] p,
+.stApp [data-testid="stCaptionContainer"] p {
+  color:#e1eaff !important;
+  opacity:1 !important;
+}
+.stApp [data-testid="stCaptionContainer"] p,
+.stApp small, .stApp .section-desc {
+  color:#b7c7e2 !important;
+  opacity:1 !important;
+}
+.stApp a { color:#83dfff !important; }
+.stApp hr { border-color:#34496f !important; }
+/* Forms, expanders, cards, containers */
+.stApp [data-testid="stForm"],
+.stApp [data-testid="stExpander"],
+.stApp [data-testid="stPopover"],
+.stApp [data-testid="stVerticalBlockBorderWrapper"] > div {
+  background:linear-gradient(145deg,rgba(19,34,65,.96),rgba(12,24,48,.97)) !important;
+  border-color:#344b78 !important;
+  color:#f3f7ff !important;
+}
+.stApp [data-testid="stExpander"] summary,
+.stApp [data-testid="stExpander"] summary p,
+.stApp [data-testid="stExpander"] summary span {
+  color:#f4f7ff !important;
+  opacity:1 !important;
+  font-weight:700 !important;
+}
+/* Inputs/selects: readable text on dark controls */
+.stApp input, .stApp textarea,
+.stApp [data-baseweb="select"] > div,
+.stApp [data-baseweb="input"] > div,
+.stApp [data-baseweb="textarea"] > div {
+  background:#101d3a !important;
+  color:#f6f9ff !important;
+  border-color:#49628f !important;
+}
+.stApp input::placeholder, .stApp textarea::placeholder {
+  color:#9fb2d4 !important;
+  opacity:1 !important;
+}
+.stApp [data-baseweb="select"] *, .stApp [role="listbox"] *,
+.stApp [role="option"] {
+  color:#f3f7ff !important;
+}
+.stApp [data-baseweb="popover"] [role="listbox"] {
+  background:#142443 !important;
+  border:1px solid #49628f !important;
+}
+/* Buttons use one restrained blue-violet primary, no washed-out white buttons */
+.stApp .stButton > button,
+.stApp [data-testid="stFormSubmitButton"] button,
+.stApp [data-testid="stDownloadButton"] button {
+  background:linear-gradient(110deg,#263e70,#1a315b) !important;
+  color:#f5f8ff !important;
+  border:1px solid #49669d !important;
+  border-radius:11px !important;
+  font-weight:700 !important;
+  min-height:40px;
+  transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.stApp .stButton > button:hover,
+.stApp [data-testid="stFormSubmitButton"] button:hover {
+  border-color:#70dfff !important;
+  box-shadow:0 7px 20px rgba(40,135,255,.20);
+  transform:translateY(-1px);
+}
+.stApp button[kind="primary"],
+.stApp [data-testid="baseButton-primary"],
+.stApp [data-testid="stFormSubmitButton"] button[kind="primary"] {
+  background:linear-gradient(105deg,#7655ed,#287fe8) !important;
+  color:#fff !important;
+  border-color:#9c8cff !important;
+}
+/* Sidebar labels, expander titles, and active navigation */
+[data-testid="stSidebar"] {
+  background:linear-gradient(180deg,#111d3b 0%,#0a1429 100%) !important;
+  border-right:1px solid #2e4675 !important;
+}
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] span,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] summary,
+[data-testid="stSidebar"] summary p {
+  color:#eaf2ff !important;
+  opacity:1 !important;
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] {
+  background:#101e3b !important;
+  border:1px solid #415b8e !important;
+  border-radius:12px !important;
+  margin:8px 0 !important;
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary {
+  background:#142443 !important;
+  color:#f5f8ff !important;
+  border-radius:10px !important;
+}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary:hover {
+  background:#1b3158 !important;
+}
+/* Alerts: replace loud pale-yellow blocks with a restrained dark status system */
+.stApp [data-testid="stAlert"] {
+  border-radius:13px !important;
+  border:1px solid #425a83 !important;
+  background:#142442 !important;
+  color:#f2f6ff !important;
+}
+.stApp [data-testid="stAlert"] p,
+.stApp [data-testid="stAlert"] span {
+  color:#f2f6ff !important;
+  opacity:1 !important;
+}
+.stApp [data-testid="stAlert"][kind="warning"],
+.stApp [data-testid="stAlert"][data-testid*="warning"] {
+  background:#332a19 !important;
+  border-color:#8b6a35 !important;
+}
+.stApp [data-testid="stAlert"][kind="warning"] p,
+.stApp [data-testid="stAlert"][kind="warning"] span {
+  color:#ffe8b5 !important;
+}
+.stApp [data-testid="stAlert"][kind="success"] {
+  background:#102f2c !important;
+  border-color:#287d70 !important;
+}
+.stApp [data-testid="stAlert"][kind="error"] {
+  background:#351d2a !important;
+  border-color:#94506a !important;
+}
+/* Metrics and tables */
+.stApp [data-testid="stMetric"] {
+  background:linear-gradient(145deg,#17294c,#101e39) !important;
+  border:1px solid #3b5687 !important;
+  border-radius:15px !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.16) !important;
+}
+.stApp [data-testid="stMetricLabel"],
+.stApp [data-testid="stMetricValue"],
+.stApp [data-testid="stMetricDelta"] {
+  color:#f4f7ff !important;
+}
+.stApp [data-testid="stDataFrame"],
+.stApp [data-testid="stTable"] {
+  background:#101d38 !important;
+  border:1px solid #3b5687 !important;
+  border-radius:12px !important;
+  color:#f3f7ff !important;
+}
+.stApp [data-testid="stDataFrame"] * {
+  color:#eaf2ff !important;
+}
+/* Reusable dashboard chips/cards */
+.neon-chip {
+  display:inline-flex;
+  align-items:center;
+  border:1px solid rgba(118,178,255,.38);
+  background:rgba(18,43,82,.72);
+  color:#eaf5ff !important;
+  padding:7px 11px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+}
+.neon-card {
+  background:linear-gradient(145deg,rgba(24,42,82,.97),rgba(12,24,49,.98)) !important;
+  border:1px solid #405b91 !important;
+  border-radius:17px;
+  box-shadow:0 12px 28px rgba(0,0,0,.20);
+}
+.profile-intro-card, .profile-info-note {
+  color:#eef5ff !important;
+}
+.profile-intro-card b, .profile-intro-card strong,
+.profile-info-note b, .profile-info-note strong {
+  color:#ffffff !important;
+}
+/* Dashboard motion: gentle rise-in, avoid flashing */
+.neon-card { animation:flCardEnter .55s ease both; }
+@keyframes flCardEnter {
+  from { opacity:.65; transform:translateY(8px); }
+  to { opacity:1; transform:translateY(0); }
+}
+/* Profile form section headings */
+.stApp [data-testid="stForm"] h1,
+.stApp [data-testid="stForm"] h2,
+.stApp [data-testid="stForm"] h3,
+.stApp [data-testid="stForm"] h4,
+.stApp [data-testid="stForm"] [data-testid="stMarkdownContainer"] h4 {
+  color:#f3f7ff !important;
+}
+/* Chat assistant text */
+.stApp [data-testid="stChatMessage"],
+.stApp [data-testid="stChatMessage"] p,
+.stApp [data-testid="stChatMessage"] span {
+  color:#f0f5ff !important;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -1148,6 +1413,8 @@ def profile_access_screen():
                     submitted=st.form_submit_button("✦  Tạo hồ sơ cá nhân",type="primary",use_container_width=True)
                 if submitted:
                     try:
+                        ensure_database_schema_once()
+                        db_execute("SELECT 1 AS ok", fetch="one")
                         user,code=create_personal_profile(name)
                         _activate_profile(user,code)
                     except Exception as exc:
@@ -1159,6 +1426,8 @@ def profile_access_screen():
                     submitted=st.form_submit_button("↗  Mở hồ sơ của tôi",type="primary",use_container_width=True)
                 if submitted:
                     try:
+                        ensure_database_schema_once()
+                        db_execute("SELECT 1 AS ok", fetch="one")
                         user=open_personal_profile(code)
                         if user:_activate_profile(user)
                         else:st.error("Không tìm thấy hồ sơ. Hãy kiểm tra lại mã bạn đã nhập.")
@@ -1171,30 +1440,31 @@ def profile_access_screen():
                     migrate=st.form_submit_button("Chuyển tài khoản cũ sang mã hồ sơ",use_container_width=True)
                 if migrate:
                     try:
+                        ensure_database_schema_once()
+                        db_execute("SELECT 1 AS ok", fetch="one")
                         user,code=migrate_legacy_account_to_profile(old_email,old_password)
                         _activate_profile(user,code)
                     except Exception as exc:st.error(str(exc))
             st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
-try:
-    # Run DDL on every app run so old databases are repaired (including missing budgets).
-    ensure_database_schema_once()
-    db_execute("SELECT 1 AS ok", fetch="one")
-except Exception as e:
-    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
-    if USE_TURSO:
-        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
-    else:
-        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
-    st.code(f"{type(e).__name__}: {e}")
-    st.stop()
-
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
 if not st.session_state.authenticated:
     profile_access_screen()
+    st.stop()
+
+# Initialize and verify the database only after a profile has been opened.
+try:
+    ensure_database_schema_once()
+    db_execute("SELECT 1 AS ok", fetch="one")
+except Exception as e:
+    st.error("Không thể kết nối cơ sở dữ liệu cho hồ sơ hiện tại.")
+    st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trong Streamlit Cloud → Settings → Secrets.")
+    st.code(f"{type(e).__name__}: {e}")
+    if st.button("Thử kết nối lại", key="retry_database_connection"):
+        st.rerun()
     st.stop()
 
 # Confirm that the profile still exists before loading private data.
@@ -1220,7 +1490,6 @@ except Exception as exc:
 # =========================================================
 NAV_GROUPS = [
     ("QUẢN LÝ THU CHI", [
-        ("⚡  Nhập giao dịch nhanh", "⚡ Smart Transaction Input"),
         ("＋  Ghi nhận thu nhập", "💰 Ghi nhận thu nhập"),
         ("－  Ghi nhận chi tiêu", "🧾 Ghi nhận chi tiêu"),
         ("▤  Lịch sử thu – chi", "📚 Lịch sử thu – chi"),
