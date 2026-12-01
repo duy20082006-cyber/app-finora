@@ -909,6 +909,171 @@ html, body, [data-testid="stAppViewContainer"], .stApp {
   transition:box-shadow .2s ease,border-color .2s ease;
 }
 
+
+/* =========================================================
+   FINANCELIFE 3.2 — V2: FIX WHITE CODE + DATE CONTROLS
+   plus visible-but-calm animated financial background.
+   ========================================================= */
+
+/* The app's main background now has a slow moving gradient. */
+.stApp {
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(44,103,190,.34), transparent 36%),
+    radial-gradient(ellipse at 88% 12%, rgba(0,166,177,.24), transparent 32%),
+    radial-gradient(ellipse at 58% 92%, rgba(94,69,183,.20), transparent 38%),
+    linear-gradient(125deg,#071326,#101d3b,#082334,#101a38) !important;
+  background-size: 160% 160% !important;
+  animation: flFinanceBackground 32s ease-in-out infinite alternate !important;
+}
+@keyframes flFinanceBackground {
+  0% { background-position: 0% 0%; }
+  50% { background-position: 70% 35%; }
+  100% { background-position: 100% 100%; }
+}
+
+/* Floating soft glow particles / data lights. */
+.stApp::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.42;
+  background-image:
+    radial-gradient(circle at 12% 22%, rgba(95,218,255,.78) 0 1.5px, transparent 3px),
+    radial-gradient(circle at 76% 18%, rgba(245,202,126,.68) 0 1.4px, transparent 3px),
+    radial-gradient(circle at 54% 72%, rgba(95,218,255,.62) 0 1.4px, transparent 3px),
+    radial-gradient(circle at 88% 83%, rgba(142,124,255,.65) 0 1.7px, transparent 3.2px),
+    radial-gradient(circle at 32% 86%, rgba(245,202,126,.55) 0 1.2px, transparent 2.8px);
+  background-size:100% 100%;
+  animation: flFinancialParticles 22s ease-in-out infinite alternate;
+}
+@keyframes flFinancialParticles {
+  0% { transform:translate3d(0,0,0); opacity:.22; }
+  50% { transform:translate3d(0,-12px,0); opacity:.48; }
+  100% { transform:translate3d(0,8px,0); opacity:.30; }
+}
+/* Keep app content above the decorative background layer. */
+.stApp > header, .stApp > section,
+[data-testid="stSidebar"], [data-testid="stMain"],
+[data-testid="stAppViewContainer"] > .main {
+  position:relative;
+  z-index:1;
+}
+
+/* Explicit code display for the profile access code: no Streamlit code-block theme. */
+.stApp .fl-profile-code-display {
+  display:flex !important;
+  flex-direction:column !important;
+  gap:9px !important;
+  width:100% !important;
+  box-sizing:border-box !important;
+  padding:16px 18px !important;
+  margin:10px 0 !important;
+  border:1px solid #6689c2 !important;
+  border-left:5px solid #69dcf5 !important;
+  border-radius:12px !important;
+  background:#0c1931 !important;
+  color:#ffffff !important;
+  box-shadow:0 8px 24px rgba(0,0,0,.18), inset 0 0 22px rgba(74,132,210,.08) !important;
+}
+.stApp .fl-profile-code-display .fl-profile-code-label {
+  color:#91dfff !important;
+  -webkit-text-fill-color:#91dfff !important;
+  font-size:11px !important;
+  font-weight:800 !important;
+  letter-spacing:1.3px !important;
+}
+.stApp .fl-profile-code-display code {
+  display:block !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  background:transparent !important;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace !important;
+  font-size:clamp(16px,2vw,21px) !important;
+  font-weight:800 !important;
+  letter-spacing:1.1px !important;
+  line-height:1.5 !important;
+  overflow-wrap:anywhere !important;
+  text-shadow:0 0 12px rgba(105,220,245,.18) !important;
+}
+
+/* Strong, scoped override for date input's white BaseWeb wrapper and text. */
+html body .stApp [data-testid="stDateInput"] [data-baseweb="input"],
+html body .stApp [data-testid="stDateInput"] [data-baseweb="input"] > div,
+html body .stApp [data-testid="stDateInput"] [data-baseweb="input"] > div > div {
+  background:#101e3b !important;
+  background-color:#101e3b !important;
+  border-color:#6680aa !important;
+  color:#f7faff !important;
+}
+html body .stApp [data-testid="stDateInput"] input,
+html body .stApp [data-testid="stDateInput"] input:focus {
+  background:#101e3b !important;
+  background-color:#101e3b !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  caret-color:#7ce3ff !important;
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stDateInput"] input::placeholder {
+  color:#bdcbe0 !important;
+  -webkit-text-fill-color:#bdcbe0 !important;
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stDateInput"] button {
+  background:#1a3158 !important;
+  color:#ffffff !important;
+  border-left:1px solid #6680aa !important;
+}
+html body .stApp [data-testid="stDateInput"] button svg {
+  color:#ffffff !important;
+  fill:#ffffff !important;
+}
+
+/* Ensure file uploader and its dropzone never revert to pale text on pale surface. */
+html body .stApp [data-testid="stFileUploader"],
+html body .stApp [data-testid="stFileUploader"] section,
+html body .stApp [data-testid="stFileUploaderDropzone"] {
+  background:#132440 !important;
+  background-color:#132440 !important;
+  color:#f4f7ff !important;
+}
+html body .stApp [data-testid="stFileUploader"] *,
+html body .stApp [data-testid="stFileUploaderDropzone"] * {
+  color:#f4f7ff !important;
+  -webkit-text-fill-color:#f4f7ff !important;
+  opacity:1 !important;
+}
+html body .stApp [data-testid="stFileUploader"] button {
+  background:#284675 !important;
+  color:#ffffff !important;
+  -webkit-text-fill-color:#ffffff !important;
+  border:1px solid #7094ca !important;
+}
+
+/* Success and warning panels: prevent inherited light text on light surfaces. */
+html body .stApp [data-testid="stAlert"],
+html body .stApp [data-testid="stAlert"] > div,
+html body .stApp [data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+  background:#142442 !important;
+  background-color:#142442 !important;
+  color:#f6f9ff !important;
+  -webkit-text-fill-color:#f6f9ff !important;
+}
+html body .stApp [data-testid="stAlert"] *,
+html body .stApp [data-testid="stAlert"] p,
+html body .stApp [data-testid="stAlert"] span {
+  color:#f6f9ff !important;
+  -webkit-text-fill-color:#f6f9ff !important;
+  opacity:1 !important;
+}
+
+/* Reduced-motion accessibility. */
+@media (prefers-reduced-motion: reduce) {
+  .stApp, .stApp::before { animation:none !important; }
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -2110,7 +2275,14 @@ profile_updated_key = str(active_profile.get("updated_at") or "not-updated").rep
 if st.session_state.get("profile_code_reveal"):
     with st.container(border=True):
         st.success("Hồ sơ đã được tạo/cấp lại mã thành công. Đây là mã bạn dùng để mở hồ sơ trong những lần tiếp theo:")
-        st.code(st.session_state.profile_code_reveal, language=None)
+        profile_code_safe = html.escape(str(st.session_state.profile_code_reveal))
+        st.markdown(
+            f'<div class="fl-profile-code-display" role="group" aria-label="Mã truy cập hồ sơ">'
+            f'<span class="fl-profile-code-label">MÃ TRUY CẬP HỒ SƠ</span>'
+            f'<code>{profile_code_safe}</code></div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("Bạn hãy bôi đen mã ở trên và nhấn Ctrl + C để sao chép, sau đó lưu ở nơi an toàn.")
         st.warning("Hãy sao chép và lưu mã này ở nơi an toàn. Nếu mất mã, bạn có thể cấp mã mới ở thanh bên; mã cũ sẽ ngừng hoạt động.")
         if st.button("Tôi đã lưu mã hồ sơ", type="primary", key="confirm_profile_code_saved"):
             st.session_state.pop("profile_code_reveal", None)
