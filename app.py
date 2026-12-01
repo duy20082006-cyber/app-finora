@@ -243,14 +243,14 @@ st.plotly_chart = _fl_plotly_chart
 st.dataframe = _fl_dataframe
 st.table = _fl_table
 
-# Editable grids: call Streamlit's original native method directly.
-# Do not monkey-patch st.data_editor: Streamlit reruns this module and a
-# wrapper assigned back to the singleton can recursively wrap itself.
-_FL_ORIGINAL_DATA_EDITOR = st.data_editor
-
+# Editable grids: call the DeltaGenerator instance method directly.
+# The module-level st.data_editor may have been monkey-patched by an older
+# app version in a still-running Streamlit process. st._main.data_editor
+# bypasses that module attribute and reaches Streamlit's native method.
 def fl_data_editor(data=None, *args, **kwargs):
     kwargs.setdefault("theme", "dark")
-    return _FL_ORIGINAL_DATA_EDITOR(data, *args, **kwargs)
+    native_editor = getattr(st._main, "data_editor")
+    return native_editor(data, *args, **kwargs)
 
 st.markdown("""
 <style>
