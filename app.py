@@ -196,709 +196,6 @@ html, body, [data-testid="stAppViewContainer"] {
   .stApp::before,.stApp::after {animation:none!important}
 }
 
-
-/* FINANCELIFE HOME: EDITORIAL HIERARCHY, CONTRAST, AND SUBTLE MOTION */
-:root {
- --fl-text:#F4F8FF; --fl-muted:#B8C8E2; --fl-blue:#72C9FF;
- --fl-cyan:#67E7E0; --fl-border:rgba(126,166,226,.28);
-}
-[data-testid="stAppViewContainer"] {color:var(--fl-text)}
-[data-testid="stMarkdownContainer"] p {color:#E1EBFA}
-[data-testid="stCaptionContainer"] p {color:var(--fl-muted)!important;opacity:1!important}
-[data-testid="stAlert"] {
- border-radius:13px!important; border:1px solid rgba(105,165,235,.28)!important;
- box-shadow:0 7px 22px rgba(0,0,0,.12)!important;
-}
-[data-testid="stAlert"][kind="warning"],[data-testid="stAlert"][data-baseweb="notification"] {
- background:rgba(25,43,75,.94)!important;color:#EAF3FF!important;
-}
-[data-testid="stAlert"] [data-testid="stMarkdownContainer"] p {color:#EAF3FF!important}
-[data-testid="stAlert"] svg {opacity:.85}
-[data-testid="stAlert"] [data-testid="stAlertContentWarning"] {color:#EAF3FF!important}
-[data-testid="stMain"] [data-testid="stButton"]>button {
- color:#F6FAFF!important;background:linear-gradient(110deg,#1B3761,#155A78)!important;
- border:1px solid #4B8CB5!important;border-radius:12px!important;
- min-height:43px;font-weight:700!important;letter-spacing:.1px;
- box-shadow:0 5px 16px rgba(0,0,0,.16);
- transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,filter .18s ease;
-}
-[data-testid="stMain"] [data-testid="stButton"]>button:hover {
- transform:translateY(-2px);border-color:#73DDEB!important;
- box-shadow:0 9px 24px rgba(36,174,211,.2);filter:brightness(1.12)
-}
-[data-testid="stMain"] [data-testid="stButton"]>button p {color:#F6FAFF!important}
-.fl-home-hero {
- position:relative;overflow:hidden;isolation:isolate;padding:30px 32px 27px;
- border:1px solid rgba(105,168,231,.42);border-radius:22px;margin:3px 0 24px;
- background:linear-gradient(112deg,rgba(19,37,78,.97),rgba(23,72,116,.94) 58%,rgba(7,112,124,.92));
- box-shadow:0 17px 45px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.06);
-}
-.fl-home-hero:before {
- content:"";position:absolute;inset:-60%;z-index:-1;pointer-events:none;
- background:repeating-linear-gradient(118deg,transparent 0 44px,rgba(164,220,255,.055) 45px 46px);
- animation:flHeroDrift 32s linear infinite;
-}
-.fl-home-hero:after {
- content:"";position:absolute;right:-75px;top:-160px;width:340px;height:340px;border-radius:50%;
- border:1px solid rgba(124,233,241,.2);box-shadow:0 0 0 28px rgba(124,233,241,.035),0 0 0 58px rgba(124,233,241,.025);
- animation:flOrb 8s ease-in-out infinite;
-}
-.fl-home-kicker {font-size:10px;letter-spacing:2.2px;font-weight:800;color:#A9ECFF;margin-bottom:11px}
-.fl-home-title {font-size:clamp(28px,3.4vw,42px);line-height:1.13;font-weight:850;letter-spacing:-1.1px;color:#FFFFFF;margin:0 0 9px;text-shadow:0 3px 18px rgba(0,0,0,.2)}
-.fl-home-lead {max-width:760px;font-size:14px;line-height:1.75;color:#E5F1FF}
-.fl-home-tags {display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
-.fl-home-tag {font-size:11px;font-weight:700;color:#F2FAFF;padding:7px 11px;border-radius:999px;background:rgba(5,20,46,.3);border:1px solid rgba(197,228,255,.24)}
-.fl-home-chart {position:absolute;right:30px;bottom:18px;width:205px;height:76px;opacity:.92}
-.fl-home-chart svg{width:100%;height:100%}
-.fl-home-chart path{fill:none;stroke:#77F0D9;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:420;stroke-dashoffset:420;animation:flLineDraw 3s ease forwards,flLineGlow 3s ease-in-out 3s infinite alternate}
-@keyframes flHeroDrift{to{transform:translate3d(12%,0,0)}}
-@keyframes flOrb{0%,100%{transform:scale(.96);opacity:.45}50%{transform:scale(1.04);opacity:.9}}
-@keyframes flLineDraw{to{stroke-dashoffset:0}}
-@keyframes flLineGlow{to{filter:drop-shadow(0 0 8px #77F0D9)}}
-.fl-section-heading {display:flex;align-items:center;gap:10px;margin:25px 0 7px;color:#F5F8FF;font-size:21px;font-weight:800;letter-spacing:-.3px}
-.fl-section-heading .fl-index {display:grid;place-items:center;width:28px;height:28px;border-radius:9px;color:#9DEEFF;background:rgba(67,157,210,.16);border:1px solid rgba(117,198,237,.28);font-size:11px}
-.fl-section-sub {color:#B8C8E2;font-size:12px;line-height:1.65;margin:0 0 15px}
-.fl-step-card {height:100%;min-height:142px;padding:18px 18px 16px;border-radius:16px;border:1px solid rgba(112,158,219,.32);background:linear-gradient(145deg,rgba(23,43,82,.94),rgba(13,27,54,.96));box-shadow:0 9px 24px rgba(0,0,0,.14);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;animation:flCardEnter .65s both}
-.fl-step-card:hover {transform:translateY(-4px);border-color:rgba(103,221,233,.65);box-shadow:0 15px 30px rgba(0,0,0,.22),0 0 18px rgba(65,190,220,.09)}
-.fl-step-no {font-size:10px;letter-spacing:1.5px;color:#83E5F3;font-weight:850}
-.fl-step-title {font-size:16px;font-weight:800;color:#FFFFFF;margin:9px 0 7px}
-.fl-step-desc {font-size:12px;line-height:1.65;color:#D5E3F6}
-.fl-kpi-wrap [data-testid="stMetric"] {height:100%;background:linear-gradient(145deg,rgba(24,44,82,.98),rgba(13,28,55,.98))!important;border:1px solid rgba(112,158,219,.34)!important;border-radius:16px!important;box-shadow:0 8px 24px rgba(0,0,0,.16)!important}
-.fl-kpi-wrap [data-testid="stMetricLabel"] p {color:#C8D9EF!important;font-weight:650!important}
-.fl-kpi-wrap [data-testid="stMetricValue"] {color:#FFFFFF!important;font-weight:850!important}
-.fl-kpi-wrap [data-testid="stMetricDelta"] {color:#8DE7D5!important}
-.fl-panel {height:100%;padding:17px 18px;border-radius:15px;border:1px solid rgba(111,157,216,.3);background:rgba(17,34,66,.78)}
-.fl-panel-title {font-size:14px;font-weight:800;color:#F4F8FF;margin-bottom:7px}
-.fl-panel-copy {font-size:12px;line-height:1.7;color:#C7D8EF}
-.fl-callout {border-radius:13px;padding:13px 16px;background:rgba(31,75,116,.32);border:1px solid rgba(105,183,228,.3);border-left:3px solid #62C9E8;color:#E5F3FF;font-size:13px;line-height:1.65;margin:10px 0}
-.fl-callout strong {color:#FFFFFF}
-@keyframes flCardEnter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:800px){.fl-home-hero{padding:24px 21px}.fl-home-chart{width:125px;right:12px;opacity:.45}.fl-home-title{font-size:29px}.fl-step-card{min-height:unset}}
-@media(prefers-reduced-motion:reduce){.fl-home-hero:before,.fl-home-hero:after,.fl-home-chart path,.fl-step-card{animation:none!important;transition:none!important}}
-
-
-.st-key-financelife_home_dashboard [data-testid="stMarkdownContainer"] p{color:#E1EBFA}
-.st-key-financelife_home_dashboard [data-testid="stCaptionContainer"] p{color:#B8C8E2!important}
-.st-key-financelife_home_dashboard [data-testid="stMetric"]{background:linear-gradient(145deg,#172b50,#101f3d)!important;border:1px solid #385985!important;border-radius:15px!important}
-.st-key-financelife_home_dashboard [data-testid="stMetricLabel"] p{color:#D2E1F5!important}
-.st-key-financelife_home_dashboard [data-testid="stMetricValue"]{color:#FFFFFF!important}
-
-
-/* Neutral, accessible status surfaces instead of large yellow/white alert blocks */
-[data-testid="stAlert"] {
-  background:linear-gradient(135deg,rgba(22,42,75,.97),rgba(14,30,57,.97))!important;
-  color:#EAF3FF!important;border:1px solid rgba(104,161,215,.34)!important;
-  border-left:3px solid #62C9E8!important;
-}
-[data-testid="stAlert"] [data-testid="stMarkdownContainer"] p,
-[data-testid="stAlert"] p {color:#EAF3FF!important}
-[data-testid="stAlert"] svg {color:#83DCEB!important;fill:currentColor}
-section.main [data-testid="stButton"]>button {
-  background:linear-gradient(110deg,#1B3761,#155A78)!important;
-  color:#F6FAFF!important;border:1px solid #4B8CB5!important;
-  border-radius:12px!important;min-height:43px;font-weight:750!important;
-  box-shadow:0 5px 16px rgba(0,0,0,.16);
-  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
-}
-section.main [data-testid="stButton"]>button p {color:#F6FAFF!important}
-section.main [data-testid="stButton"]>button:hover {
-  transform:translateY(-2px);border-color:#73DDEB!important;
-  box-shadow:0 9px 24px rgba(36,174,211,.2)
-}
-
-
-/* SIDEBAR CONTRAST FIX – readable expander headings and consistent navigation */
-[data-testid="stSidebar"] {
-  background:linear-gradient(180deg,#0B1730 0%,#0A1428 100%)!important;
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] {
-  background:rgba(17,34,65,.88)!important;
-  border:1px solid #35517F!important;
-  border-radius:13px!important;
-  overflow:hidden;
-  margin:10px 0!important;
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary:hover,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary:focus {
-  background:rgba(17,34,65,.98)!important;
-  color:#F4F8FF!important;
-  border-radius:12px!important;
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary *,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary p,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary span,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary svg {
-  color:#F4F8FF!important;
-  fill:#F4F8FF!important;
-  opacity:1!important;
-  font-weight:750!important;
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary p {
-  font-size:12px!important;
-  letter-spacing:.35px!important;
-}
-[data-testid="stSidebar"] [data-testid="stExpander"] [data-testid="stExpanderDetails"] {
-  background:rgba(12,25,49,.96)!important;
-  border-top:1px solid rgba(104,145,201,.18)!important;
-  padding:10px 9px 11px!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button,
-[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="secondary"],
-[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-secondary"] {
-  background:linear-gradient(110deg,#172B4E,#142744)!important;
-  color:#F4F8FF!important;
-  border:1px solid #355482!important;
-  border-radius:11px!important;
-  font-weight:650!important;
-  box-shadow:none!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button p,
-[data-testid="stSidebar"] [data-testid="stButton"]>button span {
-  color:#F4F8FF!important;
-  opacity:1!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button:hover {
-  background:linear-gradient(110deg,#20436D,#15536A)!important;
-  border-color:#63CDE2!important;
-  color:#FFFFFF!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="primary"],
-[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-primary"] {
-  background:linear-gradient(110deg,#24517A,#11677A)!important;
-  color:#FFFFFF!important;
-  border:1px solid #67D5E7!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="primary"] p,
-[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-primary"] p {
-  color:#FFFFFF!important;
-}
-[data-testid="stSidebar"] hr {border-color:rgba(133,166,210,.25)!important}
-
-
-/* =========================================================
-   FINANCELIFE GLOBAL DESIGN SYSTEM – DARK FINTECH CONSISTENCY
-   Applies across every page, form, widget, table and sidebar.
-   ========================================================= */
-:root{
-  --fl-bg:#071225;
-  --fl-surface:#101F3B;
-  --fl-surface-2:#142747;
-  --fl-surface-3:#1A3155;
-  --fl-border:#355681;
-  --fl-border-soft:rgba(112,158,211,.28);
-  --fl-text:#F4F8FF;
-  --fl-body:#DCE8F8;
-  --fl-muted:#AFC2DE;
-  --fl-cyan:#69D9E8;
-  --fl-blue:#4389F5;
-  --fl-purple:#8057F4;
-  --fl-warning:#F2C66D;
-}
-html,body,[data-testid="stAppViewContainer"],.stApp{
-  background:radial-gradient(ellipse at 12% 8%,rgba(38,75,142,.28),transparent 34%),
-             radial-gradient(ellipse at 88% 18%,rgba(0,135,155,.13),transparent 30%),
-             linear-gradient(135deg,#071225 0%,#0A1730 52%,#071020 100%)!important;
-  color:var(--fl-text)!important;
-}
-[data-testid="stMain"],[data-testid="stMainBlockContainer"],[data-testid="stAppViewBlockContainer"]{
-  background:transparent!important;color:var(--fl-text)!important;
-}
-[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] p,
-[data-testid="stMarkdownContainer"] li,[data-testid="stMarkdownContainer"] span{
-  color:var(--fl-body);
-}
-[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,
-[data-testid="stMarkdownContainer"] h3,[data-testid="stMarkdownContainer"] h4,
-[data-testid="stMarkdownContainer"] h5,[data-testid="stMarkdownContainer"] h6{
-  color:var(--fl-text)!important;font-weight:800!important;
-}
-[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{
-  color:var(--fl-muted)!important;opacity:1!important;
-}
-[data-testid="stWidgetLabel"],[data-testid="stWidgetLabel"] p,
-[data-testid="stTextInput"] label,[data-testid="stNumberInput"] label,
-[data-testid="stSelectbox"] label,[data-testid="stMultiSelect"] label,
-[data-testid="stDateInput"] label,[data-testid="stTimeInput"] label,
-[data-testid="stTextArea"] label,[data-testid="stFileUploader"] label,
-[data-testid="stRadio"] label,[data-testid="stCheckbox"] label,
-[data-testid="stSlider"] label,[data-testid="stToggle"] label{
-  color:#DCE9FA!important;opacity:1!important;font-weight:600!important;
-}
-[data-testid="stForm"],div[data-testid="stForm"],
-[data-testid="stVerticalBlockBorderWrapper"],
-[data-testid="stContainer"] [data-testid="stVerticalBlockBorderWrapper"]{
-  background:linear-gradient(145deg,rgba(18,35,67,.97),rgba(12,27,53,.98))!important;
-  border:1px solid var(--fl-border-soft)!important;
-  border-radius:16px!important;
-  color:var(--fl-body)!important;
-  box-shadow:0 10px 28px rgba(0,0,0,.15)!important;
-}
-[data-testid="stForm"] [data-testid="stMarkdownContainer"] h1,
-[data-testid="stForm"] [data-testid="stMarkdownContainer"] h2,
-[data-testid="stForm"] [data-testid="stMarkdownContainer"] h3,
-[data-testid="stForm"] [data-testid="stMarkdownContainer"] h4{
-  color:#F5F8FF!important;
-}
-input,textarea,
-[data-baseweb="input"] input,
-[data-baseweb="textarea"] textarea,
-[data-baseweb="select"]>div,
-[data-testid="stNumberInput"] [data-baseweb="input"],
-[data-testid="stDateInput"] [data-baseweb="input"],
-[data-testid="stTimeInput"] [data-baseweb="input"]{
-  background:#0D1B35!important;color:#F5F8FF!important;
-  border:1px solid #49658D!important;border-radius:10px!important;
-  -webkit-text-fill-color:#F5F8FF!important;
-}
-input::placeholder,textarea::placeholder{
-  color:#9EB3D2!important;opacity:1!important;-webkit-text-fill-color:#9EB3D2!important;
-}
-[data-baseweb="select"] div,[data-baseweb="select"] span{
-  color:#F5F8FF!important;
-}
-[data-baseweb="select"] svg{fill:#DDEBFA!important}
-[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"]{
-  background:#122342!important;border:1px solid #45638D!important;
-}
-[role="option"]{background:#122342!important;color:#F4F8FF!important}
-[role="option"]:hover,[aria-selected="true"]{background:#21466D!important;color:#FFFFFF!important}
-[data-testid="stNumberInput"] button{
-  background:#1A3154!important;color:#EAF4FF!important;border-color:#49658D!important;
-}
-[data-testid="stNumberInput"] button:hover{background:#245078!important}
-[data-testid="stRadio"] [role="radiogroup"],
-[data-testid="stCheckbox"] label,
-[data-testid="stToggle"] label{color:#E7F0FC!important}
-[data-testid="stRadio"] input,[data-testid="stCheckbox"] input{accent-color:#55CFE2}
-[data-testid="stFileUploader"] section{
-  background:#122342!important;border:1px dashed #52739F!important;
-  border-radius:12px!important;color:#E7F0FC!important;
-}
-[data-testid="stFileUploader"] section *{color:#DCE9FA!important}
-[data-testid="stFileUploader"] button{
-  background:#1C3D66!important;color:#FFFFFF!important;border:1px solid #5C8CB8!important;
-}
-[data-testid="stButton"]>button,[data-testid="stFormSubmitButton"]>button,
-[data-testid="stDownloadButton"]>button{
-  background:linear-gradient(110deg,#21456D,#155B70)!important;
-  color:#FFFFFF!important;border:1px solid #4E91B6!important;
-  border-radius:11px!important;font-weight:700!important;
-  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease!important;
-}
-[data-testid="stButton"]>button p,[data-testid="stFormSubmitButton"]>button p,
-[data-testid="stDownloadButton"]>button p{color:#FFFFFF!important}
-[data-testid="stButton"]>button:hover,[data-testid="stFormSubmitButton"]>button:hover,
-[data-testid="stDownloadButton"]>button:hover{
-  transform:translateY(-1px);border-color:#75E2ED!important;
-  box-shadow:0 7px 20px rgba(40,175,207,.16)!important;
-}
-[data-testid="stButton"]>button[kind="primary"],
-[data-testid="stFormSubmitButton"]>button[kind="primary"],
-[data-testid="stButton"]>button[data-testid="baseButton-primary"]{
-  background:linear-gradient(110deg,#7654E8,#287EEB)!important;
-  border-color:#9B8AFF!important;color:#FFFFFF!important;
-}
-[data-testid="stButton"]>button[kind="primary"] p,
-[data-testid="stButton"]>button[data-testid="baseButton-primary"] p{color:#FFFFFF!important}
-[data-testid="stExpander"]{
-  background:rgba(17,34,65,.92)!important;border:1px solid #3C5A86!important;
-  border-radius:13px!important;overflow:hidden;
-}
-[data-testid="stExpander"] summary,
-[data-testid="stExpander"] summary p,
-[data-testid="stExpander"] summary span,
-[data-testid="stExpander"] summary svg{
-  background:transparent!important;color:#F1F6FF!important;fill:#F1F6FF!important;
-  opacity:1!important;font-weight:700!important;
-}
-[data-testid="stExpander"] [data-testid="stExpanderDetails"]{
-  background:rgba(12,26,51,.72)!important;color:var(--fl-body)!important;
-}
-[data-testid="stMetric"]{
-  background:linear-gradient(145deg,#172D50,#10213E)!important;
-  border:1px solid #3C5D8C!important;border-radius:15px!important;
-  box-shadow:0 8px 22px rgba(0,0,0,.16)!important;
-}
-[data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p{color:#C4D5EB!important}
-[data-testid="stMetricValue"],[data-testid="stMetricValue"] div{color:#FFFFFF!important}
-[data-testid="stMetricDelta"]{color:#8CE4D4!important}
-[data-testid="stAlert"]{
-  background:linear-gradient(135deg,#172D4C,#112541)!important;
-  color:#EAF3FF!important;border:1px solid #3D628D!important;
-  border-left:3px solid #69D9E8!important;border-radius:13px!important;
-}
-[data-testid="stAlert"] p,[data-testid="stAlert"] [data-testid="stMarkdownContainer"] p{
-  color:#EAF3FF!important;
-}
-[data-testid="stAlert"] svg{color:#83DCEB!important;fill:#83DCEB!important}
-[data-testid="stDataFrame"],[data-testid="stTable"]{
-  background:#10213D!important;border:1px solid #38577F!important;border-radius:13px!important;
-}
-[data-testid="stDataFrame"] *{color:#EAF3FF}
-[data-testid="stTabs"] [role="tab"]{color:#BFD0E7!important}
-[data-testid="stTabs"] [role="tab"][aria-selected="true"]{
-  color:#FFFFFF!important;border-bottom-color:#67D9E7!important;
-}
-hr{border-color:rgba(132,164,205,.28)!important}
-a{color:#83DFFF!important}
-.page-guide,.profile-code{
-  background:linear-gradient(135deg,#172E50,#112541)!important;
-  border:1px solid #42658D!important;border-left:4px solid #69D9E8!important;
-  color:#EAF3FF!important;
-}
-.page-guide strong,.profile-code strong{color:#FFFFFF!important}
-.page-guide .guide-label{color:#B9D3F0!important}
-.neon-card,.fl-panel,.fl-step-card{
-  color:#EAF3FF!important;
-}
-[data-testid="stSidebar"]{
-  background:linear-gradient(180deg,#0D1A33,#081326)!important;
-}
-[data-testid="stSidebar"] *{color:#EAF3FF}
-[data-testid="stSidebar"] [data-testid="stButton"]>button{
-  background:linear-gradient(110deg,#172B4E,#142744)!important;
-  color:#F4F8FF!important;border:1px solid #355482!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button p{color:#F4F8FF!important}
-[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="primary"],
-[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-primary"]{
-  background:linear-gradient(110deg,#24517A,#11677A)!important;
-  color:#FFFFFF!important;border:1px solid #67D5E7!important;
-}
-[data-testid="stSidebar"] [data-testid="stButton"]>button[kind="primary"] p,
-[data-testid="stSidebar"] [data-testid="stButton"]>button[data-testid="baseButton-primary"] p{color:#FFFFFF!important}
-[data-testid="stSidebar"] [data-testid="stExpander"] summary,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary p,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary span,
-[data-testid="stSidebar"] [data-testid="stExpander"] summary svg{color:#FFFFFF!important;fill:#FFFFFF!important;opacity:1!important}
-@media(prefers-reduced-motion:reduce){
-  [data-testid="stButton"]>button{transition:none!important}
-}
-
-
-/* =========================================================
-   FINANCELIFE 3.2 – GLOBAL READABILITY / CONTRAST OVERRIDE
-   Last-in-cascade rules for all Streamlit pages and widgets
-   ========================================================= */
-:root {
-  color-scheme: dark;
-  --fl-bg:#071225;
-  --fl-panel:#111F3B;
-  --fl-panel-2:#17294B;
-  --fl-text:#F4F8FF;
-  --fl-body:#DCE8F8;
-  --fl-muted:#AFC2DE;
-  --fl-cyan:#69D9E8;
-  --fl-border:#344F7D;
-}
-html, body, .stApp,
-[data-testid="stAppViewContainer"],
-[data-testid="stMain"],
-[data-testid="stMainBlockContainer"],
-[data-testid="stAppViewBlockContainer"] {
-  background-color:var(--fl-bg)!important;
-  color:var(--fl-body)!important;
-  color-scheme:dark!important;
-}
-.stApp {
-  background-image:
-    radial-gradient(ellipse at 10% 0%,rgba(34,65,125,.30),transparent 42%),
-    radial-gradient(ellipse at 90% 12%,rgba(0,142,164,.12),transparent 34%),
-    linear-gradient(135deg,#071225,#0A1429 58%,#071225)!important;
-}
-/* General text: cover markdown, headings, captions, labels and inline elements */
-[data-testid="stMarkdownContainer"],
-[data-testid="stMarkdownContainer"] p,
-[data-testid="stMarkdownContainer"] li,
-[data-testid="stMarkdownContainer"] span,
-[data-testid="stMarkdownContainer"] strong,
-[data-testid="stMarkdownContainer"] em,
-[data-testid="stMarkdownContainer"] blockquote,
-[data-testid="stMarkdownContainer"] label,
-[data-testid="stText"],
-[data-testid="stCaptionContainer"],
-[data-testid="stCaptionContainer"] p,
-[data-testid="stWidgetLabel"],
-[data-testid="stWidgetLabel"] p,
-[data-testid="stLabel"],
-[data-testid="stLabel"] p,
-[data-testid="stCheckbox"] label,
-[data-testid="stRadio"] label,
-[data-testid="stMarkdownContainer"] a {
-  color:var(--fl-body)!important;
-  opacity:1!important;
-}
-[data-testid="stMarkdownContainer"] h1,
-[data-testid="stMarkdownContainer"] h2,
-[data-testid="stMarkdownContainer"] h3,
-[data-testid="stMarkdownContainer"] h4,
-[data-testid="stMarkdownContainer"] h5,
-[data-testid="stMarkdownContainer"] h6,
-h1,h2,h3,h4,h5,h6,
-.section-head,.page-guide strong {
-  color:var(--fl-text)!important;
-  opacity:1!important;
-}
-[data-testid="stCaptionContainer"] p,
-.stCaption, small, .section-desc, .help, [data-testid="stHelp"] {
-  color:var(--fl-muted)!important;
-  opacity:1!important;
-}
-/* Markdown tables – the most visible failure in the supplied screenshots */
-[data-testid="stMarkdownContainer"] table,
-[data-testid="stMarkdownContainer"] table thead,
-[data-testid="stMarkdownContainer"] table tbody,
-[data-testid="stMarkdownContainer"] table tr,
-[data-testid="stMarkdownContainer"] table th,
-[data-testid="stMarkdownContainer"] table td {
-  color:var(--fl-body)!important;
-  background-color:transparent!important;
-  border-color:var(--fl-border)!important;
-  opacity:1!important;
-}
-[data-testid="stMarkdownContainer"] table {
-  width:100%!important;
-  border-collapse:collapse!important;
-  border:1px solid var(--fl-border)!important;
-  border-radius:10px!important;
-  overflow:hidden!important;
-}
-[data-testid="stMarkdownContainer"] table thead tr,
-[data-testid="stMarkdownContainer"] table th {
-  background:#1A3158!important;
-  color:#FFFFFF!important;
-  font-weight:750!important;
-}
-[data-testid="stMarkdownContainer"] table tbody tr:nth-child(odd) {
-  background:rgba(21,40,73,.72)!important;
-}
-[data-testid="stMarkdownContainer"] table tbody tr:nth-child(even) {
-  background:rgba(13,29,55,.72)!important;
-}
-[data-testid="stMarkdownContainer"] table td,
-[data-testid="stMarkdownContainer"] table th {
-  padding:9px 11px!important;
-  border:1px solid rgba(93,125,174,.45)!important;
-}
-/* Inputs, text areas, number/date inputs */
-input, textarea,
-[data-baseweb="input"] input,
-[data-baseweb="textarea"] textarea,
-[data-testid="stDateInput"] input,
-[data-testid="stNumberInput"] input {
-  background:#101E3A!important;
-  color:#F4F8FF!important;
-  -webkit-text-fill-color:#F4F8FF!important;
-  border-color:#405D8D!important;
-  caret-color:#69D9E8!important;
-}
-input::placeholder, textarea::placeholder {
-  color:#9FB3D1!important;
-  -webkit-text-fill-color:#9FB3D1!important;
-  opacity:1!important;
-}
-[data-baseweb="input"]>div,
-[data-baseweb="textarea"]>div,
-[data-testid="stNumberInput"] [data-baseweb="input"]>div,
-[data-testid="stDateInput"] [data-baseweb="input"]>div {
-  background:#101E3A!important;
-  border-color:#405D8D!important;
-}
-[data-baseweb="select"]>div {
-  background:#101E3A!important;
-  color:#F4F8FF!important;
-  border-color:#405D8D!important;
-}
-[data-baseweb="select"] *,
-[data-baseweb="select"] input,
-[data-baseweb="select"] span,
-[data-baseweb="select"] div {
-  color:#F4F8FF!important;
-  -webkit-text-fill-color:#F4F8FF!important;
-}
-[data-baseweb="popover"],[data-baseweb="menu"],[role="listbox"],
-[role="option"],[data-baseweb="calendar"] {
-  background:#142747!important;
-  color:#F4F8FF!important;
-}
-[role="option"] *,[data-baseweb="calendar"] * {
-  color:#F4F8FF!important;
-}
-[aria-selected="true"] {
-  background:#24517A!important;
-  color:#FFFFFF!important;
-}
-/* Buttons: no pale/white buttons with pale text */
-[data-testid="stButton"]>button,
-[data-testid="stDownloadButton"]>button,
-[data-testid="stFormSubmitButton"]>button,
-[data-testid="stLinkButton"]>a {
-  background:linear-gradient(110deg,#1B3761,#155A78)!important;
-  color:#FFFFFF!important;
-  border:1px solid #4B83AA!important;
-  border-radius:11px!important;
-  font-weight:700!important;
-  opacity:1!important;
-}
-[data-testid="stButton"]>button *,
-[data-testid="stDownloadButton"]>button *,
-[data-testid="stFormSubmitButton"]>button *,
-[data-testid="stLinkButton"]>a * {
-  color:#FFFFFF!important;
-  -webkit-text-fill-color:#FFFFFF!important;
-  opacity:1!important;
-}
-[data-testid="stButton"]>button:hover,
-[data-testid="stDownloadButton"]>button:hover,
-[data-testid="stFormSubmitButton"]>button:hover {
-  background:linear-gradient(110deg,#24517A,#12677A)!important;
-  border-color:#69D9E8!important;
-}
-[data-testid="stButton"]>button:disabled,
-[data-testid="stFormSubmitButton"]>button:disabled {
-  background:#263650!important;
-  color:#B5C4D9!important;
-  opacity:.82!important;
-}
-/* Forms, expanders, tabs, cards and containers */
-[data-testid="stForm"],
-[data-testid="stExpander"],
-[data-testid="stExpander"] details,
-[data-testid="stTabs"],
-[data-testid="stTabContent"],
-[data-testid="stVerticalBlockBorderWrapper"]>div {
-  background-color:rgba(17,31,59,.88)!important;
-  border-color:var(--fl-border)!important;
-  color:var(--fl-body)!important;
-}
-[data-testid="stExpander"] summary,
-[data-testid="stExpander"] summary *,
-[data-testid="stExpander"] summary p {
-  color:var(--fl-text)!important;
-  opacity:1!important;
-}
-[data-testid="stTabs"] button,
-[data-testid="stTabs"] button p {
-  color:var(--fl-muted)!important;
-  opacity:1!important;
-}
-[data-testid="stTabs"] button[aria-selected="true"],
-[data-testid="stTabs"] button[aria-selected="true"] p {
-  color:#FFFFFF!important;
-}
-/* Alerts: semantic but quiet; warning yellow only as a small accent */
-[data-testid="stAlert"] {
-  background:#142747!important;
-  color:#EAF3FF!important;
-  border:1px solid #405D8D!important;
-  border-left:3px solid #69D9E8!important;
-}
-[data-testid="stAlert"] *,
-[data-testid="stAlert"] p {
-  color:#EAF3FF!important;
-  opacity:1!important;
-}
-[data-testid="stAlert"][kind="warning"] {
-  border-left-color:#D6B66F!important;
-}
-/* Dataframe / table */
-[data-testid="stDataFrame"],
-[data-testid="stDataEditor"] {
-  border:1px solid var(--fl-border)!important;
-  border-radius:12px!important;
-  overflow:hidden!important;
-}
-/* Metrics */
-[data-testid="stMetric"] {
-  background:linear-gradient(145deg,#172B50,#101F3D)!important;
-  border:1px solid #385985!important;
-  border-radius:15px!important;
-}
-[data-testid="stMetricLabel"],
-[data-testid="stMetricLabel"] *,
-[data-testid="stMetricValue"],
-[data-testid="stMetricValue"] * {
-  color:#F4F8FF!important;
-  opacity:1!important;
-}
-/* Chat input and chat messages */
-[data-testid="stChatMessage"] {
-  background:rgba(19,37,68,.82)!important;
-  border:1px solid rgba(74,111,163,.38)!important;
-  border-radius:14px!important;
-}
-[data-testid="stChatMessage"] *,
-[data-testid="stChatMessage"] p {
-  color:#EAF3FF!important;
-  opacity:1!important;
-}
-[data-testid="stChatInput"] textarea {
-  background:#101E3A!important;
-  color:#FFFFFF!important;
-  -webkit-text-fill-color:#FFFFFF!important;
-}
-[data-testid="stChatInput"] [data-baseweb="textarea"] {
-  background:#101E3A!important;
-}
-/* File uploader, sliders, checkboxes, radio controls */
-[data-testid="stFileUploader"],
-[data-testid="stFileUploader"] section,
-[data-testid="stFileUploader"] small,
-[data-testid="stFileUploader"] span {
-  background:#142747!important;
-  color:#EAF3FF!important;
-}
-[data-testid="stFileUploader"] button {
-  background:#1B3761!important;
-  color:#FFFFFF!important;
-}
-[data-testid="stSlider"] *,[data-testid="stCheckbox"] *,[data-testid="stRadio"] * {
-  color:#EAF3FF!important;
-}
-hr {border-color:rgba(111,146,190,.32)!important}
-/* Custom HTML tables/cards sometimes use inline colors; ensure readable defaults */
-.stApp [style*="color: #333"],.stApp [style*="color:#333"],
-.stApp [style*="color: #444"],.stApp [style*="color:#444"],
-.stApp [style*="color: #555"],.stApp [style*="color:#555"],
-.stApp [style*="color: rgb(51, 51, 51)"] {
-  color:#EAF3FF!important;
-}
-@media(prefers-reduced-motion:reduce) {
-  *,*::before,*::after {scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-}
-
-
-/* FINANCELIFE DIAGNOSTIC MODE: remove all animated background layers */
-.stApp,
-[data-testid="stAppViewContainer"],
-[data-testid="stMain"],
-[data-testid="stMainBlockContainer"] {
-  background:#081326!important;
-  background-image:linear-gradient(135deg,#081326 0%,#0D1B33 52%,#101A32 100%)!important;
-}
-.stApp::before,
-.stApp::after {
-  content:none!important;
-  display:none!important;
-  animation:none!important;
-  background:none!important;
-  opacity:0!important;
-}
-.profile-access-hero::before,
-.profile-access-hero::after,
-.profile-access-hero .coin,
-.profile-access-hero .sparkline path,
-.fl-home-hero::before,
-.fl-home-hero::after {
-  animation:none!important;
-}
-*,*::before,*::after {
-  animation:none!important;
-  transition:none!important;
-  scroll-behavior:auto!important;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -1539,140 +836,6 @@ def profile_code_lookup_key(code):
     return f"profile-{digest}@financelife.local"
 
 
-def create_user(email, password, display_name):
-    normalized = str(email or "").strip().lower()
-    name = str(display_name or "").strip()
-    if not normalized or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", normalized):
-        raise ValueError("Vui lòng nhập địa chỉ email hợp lệ.")
-    if len(password or "") < 10:
-        raise ValueError("Mật khẩu cần có tối thiểu 10 ký tự.")
-    if len(name) < 2:
-        raise ValueError("Tên hiển thị cần có ít nhất 2 ký tự.")
-    password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-    return db_insert("users", {
-        "email": normalized,
-        "password_hash": password_hash,
-        "display_name": name,
-    })
-
-
-def authenticate_user(email, password):
-    normalized = str(email or "").strip().lower()
-    user = db_execute(
-        "SELECT id,email,password_hash,display_name FROM users WHERE email=%s",
-        [normalized], "one"
-    )
-    if not user or not user.get("password_hash"):
-        return None
-    stored_hash = str(user["password_hash"])
-    # Profile-code-only records are not email/password accounts.
-    if stored_hash.startswith("PROFILE_ONLY$"):
-        return None
-    try:
-        valid = bcrypt.checkpw(str(password or "").encode("utf-8"), stored_hash.encode("utf-8"))
-    except Exception:
-        valid = False
-    return user if valid else None
-
-
-def activate_email_user(user):
-    st.session_state.user_id = str(user["id"])
-    st.session_state.user_email = str(user.get("email") or "")
-    st.session_state.display_name = str(user.get("display_name") or "Người dùng FINANCELIFE")
-    st.session_state.authenticated = True
-    st.session_state.current_page = "🏠 Dashboard"
-    st.session_state.pop("profile_code_reveal", None)
-    st.rerun()
-
-
-def auth_screen():
-    st.markdown("""
-    <section class="fl-home-hero">
-      <div class="fl-home-kicker">FINANCELIFE 3.2 · SMART PERSONAL FINANCE</div>
-      <div class="fl-home-title">Chào mừng bạn đến với FINANCELIFE</div>
-      <div class="fl-home-lead">Đăng nhập để tiếp tục quản lý thu nhập, chi tiêu, ngân sách và kế hoạch tài chính cá nhân trong không gian riêng của bạn.</div>
-      <div class="fl-home-tags">
-        <span class="fl-home-tag">🔐 Dữ liệu riêng theo tài khoản</span>
-        <span class="fl-home-tag">📊 Theo dõi dòng tiền</span>
-        <span class="fl-home-tag">🎯 Lập kế hoạch cá nhân</span>
-      </div>
-    </section>
-    """, unsafe_allow_html=True)
-
-    left, right = st.columns([1.0, 1.0], gap="large")
-    with left:
-        st.markdown("### Quản lý tài chính cá nhân dễ dàng hơn")
-        st.markdown("""
-        - **Theo dõi thu nhập và chi tiêu:** ghi nhận các khoản phát sinh.
-        - **Kiểm soát ngân sách:** biết danh mục nào đang tiến gần hạn mức.
-        - **Lập mục tiêu:** theo dõi tiết kiệm và tiến độ thực hiện.
-        - **Phân tích tài chính:** xem báo cáo và dự báo dựa trên dữ liệu đã lưu.
-        """)
-        st.markdown(
-            '<div class="fl-callout"><strong>Riêng tư theo tài khoản</strong><br>'
-            'Mỗi tài khoản chỉ truy cập dữ liệu gắn với tài khoản đó. Mật khẩu được băm trước khi lưu.</div>',
-            unsafe_allow_html=True,
-        )
-
-    with right:
-        st.markdown("### Tài khoản của bạn")
-        mode = st.radio(
-            "Chọn thao tác",
-            ["Đăng nhập", "Tạo tài khoản"],
-            horizontal=True,
-            key="email_auth_mode",
-        )
-        with st.form("email_password_auth_form", clear_on_submit=False):
-            email = st.text_input("Email", key="email_auth_email", placeholder="name@example.com")
-            password = st.text_input("Mật khẩu", type="password", key="email_auth_password")
-            if mode == "Tạo tài khoản":
-                display_name = st.text_input("Tên hiển thị", key="email_auth_display_name")
-                submitted = st.form_submit_button("Tạo tài khoản", type="primary", use_container_width=True)
-            else:
-                display_name = ""
-                submitted = st.form_submit_button("Đăng nhập", type="primary", use_container_width=True)
-
-        if submitted:
-            try:
-                # Connect and initialize only after the user submits the form.
-                # This keeps the login screen visible even if Turso is slow/unavailable.
-                ensure_database_schema_once()
-                db_execute("SELECT 1 AS ok", fetch="one")
-                if mode == "Tạo tài khoản":
-                    create_user(email, password, display_name)
-                    st.success("Tạo tài khoản thành công. Hãy chuyển sang mục Đăng nhập để tiếp tục.")
-                else:
-                    user = authenticate_user(email, password)
-                    if not user:
-                        st.error("Email hoặc mật khẩu không chính xác. Nếu đây là hồ sơ dùng mã truy cập, hãy mở mục bên dưới.")
-                    else:
-                        activate_email_user(user)
-            except Exception as exc:
-                message = str(exc).lower()
-                if "unique" in message or "already exists" in message or "constraint" in message:
-                    st.error("Email này đã được đăng ký. Hãy đăng nhập bằng email đó.")
-                else:
-                    st.error(f"Không thể thực hiện thao tác: {exc}")
-
-        st.caption("Mật khẩu tối thiểu 10 ký tự. Không chia sẻ mật khẩu với người khác.")
-        with st.expander("Tôi đã có mã hồ sơ FINANCELIFE"):
-            st.caption("Dành cho hồ sơ đã tạo bằng mã truy cập ở phiên bản trước.")
-            with st.form("existing_profile_code_login"):
-                profile_code = st.text_input("Mã hồ sơ", placeholder="FL-XXXX-XXXX-XXXX-XXXX")
-                open_code = st.form_submit_button("Mở hồ sơ bằng mã", use_container_width=True)
-            if open_code:
-                try:
-                    ensure_database_schema_once()
-                    db_execute("SELECT 1 AS ok", fetch="one")
-                    user = open_personal_profile(profile_code)
-                    if user:
-                        activate_email_user(user)
-                    else:
-                        st.error("Không tìm thấy hồ sơ. Vui lòng kiểm tra lại mã.")
-                except Exception as exc:
-                    st.error(f"Không thể mở hồ sơ: {exc}")
-
-
 def _activate_profile(user, code=None):
     st.session_state.user_id = str(user["id"])
     st.session_state.display_name = (user.get("display_name") or "Người dùng FINANCELIFE").strip()
@@ -2082,29 +1245,24 @@ def profile_access_screen():
             st.markdown('<div class="profile-small-note">💡 <b>Mẹo:</b> Sau khi tạo hồ sơ, hãy sao chép mã được cấp và lưu ở nơi an toàn. Nếu đang ở trong hồ sơ nhưng mất mã, bạn có thể cấp lại mã trong thanh bên.</div>',unsafe_allow_html=True)
 
 
-# LOGIN FIRST: render authentication before making any database/network request.
-# This prevents a slow or unavailable Turso connection from leaving a blank page.
+try:
+    # Run DDL on every app run so old databases are repaired (including missing budgets).
+    ensure_database_schema_once()
+    db_execute("SELECT 1 AS ok", fetch="one")
+except Exception as e:
+    st.error("FINANCELIFE chưa thể khởi tạo cơ sở dữ liệu nên đã tạm dừng để tránh lỗi dữ liệu.")
+    if USE_TURSO:
+        st.caption("Kiểm tra TURSO_DATABASE_URL, TURSO_AUTH_TOKEN và quyền truy cập database trên Turso.")
+    else:
+        st.caption(f"Ứng dụng hiện đang thử bằng SQLite cục bộ: {LOCAL_DB_PATH}")
+    st.code(f"{type(e).__name__}: {e}")
+    st.stop()
+
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
 if not st.session_state.authenticated:
-    auth_screen()
-    st.stop()
-
-# Only authenticated sessions initialize/query the database.
-DB_INIT_ERROR = None
-try:
-    ensure_database_schema_once()
-    db_execute("SELECT 1 AS ok", fetch="one")
-except Exception as e:
-    DB_INIT_ERROR = e
-
-if DB_INIT_ERROR is not None:
-    st.error("Không thể kết nối cơ sở dữ liệu. Dữ liệu riêng chưa được tải.")
-    st.caption("Kiểm tra TURSO_DATABASE_URL và TURSO_AUTH_TOKEN trong Streamlit Cloud → Settings → Secrets.")
-    st.code(f"{type(DB_INIT_ERROR).__name__}: {DB_INIT_ERROR}")
-    if st.button("Thử kết nối lại", key="retry_db_signed_in"):
-        st.rerun()
+    profile_access_screen()
     st.stop()
 
 # Confirm that the profile still exists before loading private data.
@@ -2185,7 +1343,9 @@ with st.sidebar:
     if st.button("⌂  Trang chủ", key="nav_home", type="primary" if page == "🏠 Dashboard" else "secondary", use_container_width=True):
         st.session_state.current_page = "🏠 Dashboard"
         st.rerun()
-    # Giao dịch nhanh chỉ xuất hiện một lần trong nhóm QUẢN LÝ THU CHI bên dưới.
+    if st.button("⚡  Nhập giao dịch nhanh", key="nav_quick_transaction", type="primary" if page == "⚡ Smart Transaction Input" else "secondary", use_container_width=True):
+        st.session_state.current_page = "⚡ Smart Transaction Input"
+        st.rerun()
 
     group_for_page = {target: title for title, items in NAV_GROUPS for _, target in items}
     active_group = group_for_page.get(page)
@@ -2482,178 +1642,171 @@ elif page == "🔁 Thu chi định kỳ":
 # DASHBOARD
 # =========================================================
 if page == "🏠 Dashboard":
-    with st.container(key="financelife_home_dashboard"):
-            current_month = date.today().strftime("%Y-%m")
-            display_name = html.escape(str(st.session_state.get("display_name") or "bạn"))
-            st.markdown(
-                f"""
-                <section class="fl-home-hero">
-                  <div class="fl-home-kicker">FINANCELIFE 3.2 · SMART PERSONAL FINANCE</div>
-                  <div class="fl-home-title">Chào mừng quay trở lại, {display_name}!</div>
-                  <div class="fl-home-lead">Một không gian giúp bạn theo dõi dòng tiền, kiểm soát chi tiêu và xây dựng kế hoạch tài chính cá nhân dựa trên dữ liệu của chính mình.</div>
-                  <div class="fl-home-tags">
-                    <span class="fl-home-tag">↗ Theo dõi thu – chi</span>
-                    <span class="fl-home-tag">◫ Phân tích dòng tiền</span>
-                    <span class="fl-home-tag">◎ Mục tiêu cá nhân</span>
-                  </div>
-                  <div class="fl-home-chart"><svg viewBox="0 0 220 76" aria-hidden="true"><path d="M4 65 L28 53 L48 58 L72 37 L94 44 L117 26 L138 33 L160 15 L183 22 L216 4"/></svg></div>
-                </section>
-                """,
-                unsafe_allow_html=True,
-            )
-            st.markdown('<div class="fl-section-heading"><span class="fl-index">01</span> Bắt đầu với FINANCELIFE</div>', unsafe_allow_html=True)
-            st.markdown('<div class="fl-section-sub">Chỉ cần thực hiện ba bước cơ bản. Các báo cáo và phân tích sẽ tự cập nhật từ dữ liệu bạn đã lưu.</div>', unsafe_allow_html=True)
-            step_cols = st.columns(3, gap="medium")
-            steps = [
-                ("01 · KHAI BÁO", "Hồ sơ cá nhân", "Hoàn thiện thông tin thu nhập, chi phí, nghĩa vụ và mục tiêu.", "👤 Hồ sơ tài chính cá nhân", "Mở hồ sơ"),
-                ("02 · GHI NHẬN", "Thu và chi thực tế", "Ghi lại khoản tiền phát sinh bằng biểu mẫu nhanh, không cần nhập lại hồ sơ.", "⚡ Smart Transaction Input", "Nhập giao dịch"),
-                ("03 · THEO DÕI", "Hiểu tình hình tài chính", "Xem ngân sách, mục tiêu, sức khỏe tài chính và dự báo dòng tiền.", "🧭 Kế hoạch tài chính tổng hợp", "Xem kế hoạch"),
-            ]
-            for idx, (col, (kicker, title, desc, target, button_label)) in enumerate(zip(step_cols, steps)):
-                with col:
-                    st.markdown(
-                        f'<div class="fl-step-card" style="animation-delay:{idx*0.12}s"><div class="fl-step-no">{kicker}</div><div class="fl-step-title">{title}</div><div class="fl-step-desc">{desc}</div></div>',
-                        unsafe_allow_html=True,
-                    )
-                    if st.button(button_label, key="home_step_"+re.sub(r"[^a-zA-Z0-9]+", "_", target), use_container_width=True):
-                        st.session_state.current_page = target
-                        st.rerun()
-            st.markdown('<div class="fl-section-heading"><span class="fl-index">02</span> Bức tranh tài chính của bạn</div>', unsafe_allow_html=True)
-            heading("Tổng quan tài chính tháng này", "Các chỉ số bên dưới giúp bạn hiểu tháng này mình đã thu bao nhiêu, chi bao nhiêu và còn lại bao nhiêu. Số liệu hồ sơ là dự kiến; giao dịch đã lưu là thực tế.")
-            try:
-                tx = db_select("transactions", order=("transaction_date", True), limit=2000)
-                goals = db_select("goals", order=("created_at", True))
-                budgets = db_select("budgets", filters=[("eq", ("budget_month", current_month))], limit=300)
-                tdf = pd.DataFrame(tx)
-                if not tdf.empty:
-                    tdf["amount"] = pd.to_numeric(tdf["amount"], errors="coerce").fillna(0)
-                    month_df = tdf[tdf["transaction_date"].astype(str).str.startswith(current_month)]
-                    income = float(month_df.loc[month_df["kind"] == "income", "amount"].sum())
-                    expenses = float(month_df.loc[month_df["kind"] == "expense", "amount"].sum())
+    current_month = date.today().strftime("%Y-%m")
+    display_name = st.session_state.get("display_name") or "bạn"
+    st.markdown(
+        '<div class="neon-card" style="margin-bottom:16px;padding:26px 28px;position:relative;overflow:hidden">'
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">'
+        '<div style="max-width:760px">'
+        '<div class="neon-kicker">FINANCELIFE 3.2 · PERSONAL FINANCE MANAGEMENT</div>'
+        '<div class="neon-value neon-glow" style="font-size:clamp(27px,4vw,40px);margin:8px 0">Chào mừng quay trở lại!</div>'
+        '<div style="color:#d8e8ff;font-size:17px;font-weight:650">Chào ' + html.escape(str(display_name)) + ' 👋</div>'
+        '<div style="color:#a9c5e9;font-size:14px;line-height:1.7;margin-top:8px">FINANCELIFE giúp bạn quản lý thu nhập, kiểm soát chi tiêu, lập ngân sách và xây dựng kế hoạch tài chính cá nhân từ chính dữ liệu bạn cung cấp.</div>'
+        '</div><div style="font-size:64px;filter:drop-shadow(0 0 20px rgba(70,210,255,.55))">💠</div></div>'
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">'
+        '<span class="neon-chip">✦ Theo dõi tài chính</span><span class="neon-chip">⌁ Phân tích dòng tiền</span><span class="neon-chip">◎ Lập kế hoạch cá nhân</span>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown("### Bắt đầu với FINANCELIFE")
+    st.caption("Bạn không cần sử dụng tất cả chức năng cùng lúc. Hãy làm theo 3 bước dưới đây; hệ thống sẽ tự tổng hợp dữ liệu đã lưu để cập nhật các phần phân tích.")
+    step_cols = st.columns(3)
+    steps = [
+        ("01 · Khai báo", "Hoàn thiện hồ sơ tài chính, thu nhập, chi phí, gia đình và mục tiêu.", "👤 Hồ sơ tài chính cá nhân", "Mở hồ sơ cá nhân"),
+        ("02 · Ghi nhận", "Dùng biểu mẫu nhanh để ghi khoản thu hoặc chi thực tế khi phát sinh.", "⚡ Smart Transaction Input", "Nhập giao dịch nhanh"),
+        ("03 · Theo dõi", "Xem ngân sách, kế hoạch, điểm sức khỏe và dự báo tài chính của bạn.", "🧭 Kế hoạch tài chính tổng hợp", "Xem kế hoạch"),
+    ]
+    for col, (title, desc, target, button_label) in zip(step_cols, steps):
+        with col:
+            st.markdown(f'<div class="neon-card" style="height:160px;padding:16px"><div class="neon-kicker">{title}</div><div style="color:#d8e8ff;font-size:13px;line-height:1.6;margin-top:10px">{desc}</div></div>', unsafe_allow_html=True)
+            if st.button(button_label, key="home_step_"+re.sub(r"[^a-zA-Z0-9]+", "_", target), use_container_width=True):
+                st.session_state.current_page = target
+                st.rerun()
+    st.markdown("### Bức tranh tài chính của bạn")
+    heading("Tổng quan tài chính tháng này", "Các chỉ số bên dưới giúp bạn hiểu tháng này mình đã thu bao nhiêu, chi bao nhiêu và còn lại bao nhiêu. Số liệu hồ sơ là dự kiến; giao dịch đã lưu là thực tế.")
+    try:
+        tx = db_select("transactions", order=("transaction_date", True), limit=2000)
+        goals = db_select("goals", order=("created_at", True))
+        budgets = db_select("budgets", filters=[("eq", ("budget_month", current_month))], limit=300)
+        tdf = pd.DataFrame(tx)
+        if not tdf.empty:
+            tdf["amount"] = pd.to_numeric(tdf["amount"], errors="coerce").fillna(0)
+            month_df = tdf[tdf["transaction_date"].astype(str).str.startswith(current_month)]
+            income = float(month_df.loc[month_df["kind"] == "income", "amount"].sum())
+            expenses = float(month_df.loc[month_df["kind"] == "expense", "amount"].sum())
+        else:
+            month_df = pd.DataFrame(columns=["transaction_date", "title", "kind", "category", "amount"])
+            income = expenses = 0.0
+        balance = income - expenses
+        savings_target = sum(safe_float(g.get("target_amount")) for g in goals)
+        savings_saved = sum(safe_float(g.get("saved_amount")) for g in goals)
+        st.markdown("#### A. Kết quả từ giao dịch thực tế")
+        metrics([
+            ("Thu nhập đã ghi nhận", money(income), "Tổng các giao dịch thu nhập bạn đã lưu trong tháng."),
+            ("Chi tiêu đã ghi nhận", money(expenses), "Tổng các giao dịch chi tiêu bạn đã lưu trong tháng."),
+            ("Dòng tiền thực tế còn lại", money(balance), "Thu nhập ghi nhận trừ chi tiêu ghi nhận."),
+            ("Mục tiêu tiết kiệm", f"{len(goals)} mục tiêu", "Số mục tiêu bạn đã tạo."),
+        ])
+        st.caption(f"Kỳ báo cáo: {date.today():%m/%Y}. Dữ liệu thực tế chỉ tăng khi bạn lưu từng khoản thu hoặc chi.")
+
+        st.markdown("#### B. Thông tin nền từ hồ sơ cá nhân")
+        if active_profile:
+            metrics([
+                ("Thu nhập bình quân/tháng", money(profile_income), "Bạn khai báo trong Hồ sơ cá nhân; dùng làm số mặc định cho công cụ."),
+                ("Chi phí cố định/tháng", money(profile_fixed_expenses), "Mức dự kiến trong hồ sơ, chưa phải giao dịch đã ghi nhận."),
+                ("Ngân sách linh hoạt/tháng", money(profile_variable_budget), "Mức dự kiến trong hồ sơ."),
+                ("Tiết kiệm hiện có", money(profile_savings), "Số dư tiết kiệm bạn khai báo trong hồ sơ."),
+            ])
+        else:
+            st.warning("Chưa có hồ sơ nền. Chọn Hồ sơ cá nhân để khai báo một lần.")
+
+        if profile_income > 0 and income == 0 and expenses == 0:
+            st.info("Bạn đã khai báo thu nhập trong hồ sơ, nhưng chưa ghi nhận giao dịch thực tế trong tháng. FINANCELIFE không tự cộng số dự kiến vào giao dịch để tránh tính trùng.")
+
+        left, right = st.columns([1.15, .85])
+        with left:
+            if not month_df.empty:
+                by_kind = month_df.groupby("kind", as_index=False)["amount"].sum()
+                by_kind["kind"] = by_kind["kind"].map({"income": "Thu nhập", "expense": "Chi tiêu"}).fillna(by_kind["kind"])
+                plot_pie(by_kind, "kind", "amount", "Tỷ trọng thu nhập và chi tiêu tháng này")
+            else:
+                st.info("Chưa có giao dịch thực tế trong tháng. Vào Thu nhập của tôi hoặc Chi tiêu của tôi để ghi nhận khoản đã phát sinh.")
+        with right:
+            st.markdown("#### Nhận xét nhanh")
+            if income > 0:
+                expense_ratio = expenses / income
+                st.metric("Tỷ lệ chi tiêu / thu nhập thực tế", f"{expense_ratio:.1%}")
+                if balance < 0:
+                    st.error("Chi tiêu đã ghi nhận cao hơn thu nhập đã ghi nhận trong tháng.")
+                elif expense_ratio >= .8:
+                    st.warning("Bạn đang sử dụng phần lớn thu nhập đã ghi nhận. Hãy xem lại các khoản chi linh hoạt.")
                 else:
-                    month_df = pd.DataFrame(columns=["transaction_date", "title", "kind", "category", "amount"])
-                    income = expenses = 0.0
-                balance = income - expenses
-                savings_target = sum(safe_float(g.get("target_amount")) for g in goals)
-                savings_saved = sum(safe_float(g.get("saved_amount")) for g in goals)
-                st.markdown("#### A. Kết quả từ giao dịch thực tế")
+                    st.success("Dòng tiền đã ghi nhận đang dương.")
+            elif profile_income > 0:
+                st.metric("Tỷ lệ chi tiêu so với thu nhập hồ sơ", f"{expenses / profile_income:.1%}")
+                st.caption("Chỉ số tạm tính: dùng thu nhập bình quân trong hồ sơ và chi tiêu thực tế đã ghi nhận.")
+            else:
+                st.info("Khai báo thu nhập trong Hồ sơ cá nhân hoặc ghi nhận thu nhập để hệ thống tính tỷ lệ.")
+            if savings_target > 0:
+                progress = min(savings_saved / savings_target, 1)
+                st.metric("Tiến độ mục tiêu tiết kiệm", f"{progress:.1%}")
+                st.progress(progress)
+            else:
+                st.caption("Bạn chưa tạo mục tiêu tiết kiệm.")
+
+        st.markdown("#### C. Ngân sách tháng này")
+        if budgets:
+            planned = sum(safe_float(b.get("planned_amount")) for b in budgets)
+            budget_categories = {str(b.get("category", "")) for b in budgets}
+            budgeted_actual = 0.0
+            if not month_df.empty:
+                budgeted_actual = float(month_df.loc[
+                    (month_df["kind"] == "expense") & month_df["category"].astype(str).isin(budget_categories),
+                    "amount"
+                ].sum())
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Ngân sách đã lập", money(planned))
+            c2.metric("Đã chi trong danh mục", money(budgeted_actual))
+            c3.metric("Còn lại", money(planned - budgeted_actual))
+            if planned > 0:
+                st.progress(min(budgeted_actual / planned, 1.0))
+        else:
+            st.info("Bạn chưa lưu ngân sách cho tháng này. Vào Ngân sách cá nhân; FINANCELIFE sẽ gợi ý mức ban đầu từ hồ sơ của bạn.")
+
+        if not month_df.empty:
+            st.markdown("#### Giao dịch gần đây")
+            show = month_df.sort_values("transaction_date", ascending=False).head(8)
+            cols = [c for c in ["transaction_date", "title", "kind", "category", "amount"] if c in show.columns]
+            st.dataframe(show[cols], use_container_width=True, hide_index=True)
+        st.markdown("#### Bắt đầu nhanh – 3 việc quan trọng")
+        quick_cols = st.columns(3)
+        with quick_cols[0]:
+            st.markdown("**⚡ Ghi nhận ngay**")
+            st.caption("Nhập khoản thu hoặc chi mới bằng mẫu có sẵn.")
+            if st.button("Nhập giao dịch nhanh", key="home_quick_tx", use_container_width=True):
+                st.session_state.current_page = "⚡ Smart Transaction Input"; st.rerun()
+        with quick_cols[1]:
+            st.markdown("**🔔 Kiểm tra cảnh báo**")
+            st.caption("Xem ngân sách, khoản nợ và quỹ dự phòng.")
+            if st.button("Xem cảnh báo", key="home_alerts", use_container_width=True):
+                st.session_state.current_page = "🔔 Financial Alert Center"; st.rerun()
+        with quick_cols[2]:
+            st.markdown("**🗓️ Nhìn lại tháng**")
+            st.caption("Xem kết quả và điều chỉnh kế hoạch tháng sau.")
+            if st.button("Đánh giá tháng", key="home_review", use_container_width=True):
+                st.session_state.current_page = "🗓️ Monthly Auto Review"; st.rerun()
+        st.markdown("#### FINANCELIFE giúp bạn làm gì?")
+        purpose_cols = st.columns(3)
+        purpose_cols[0].markdown("**💰 Quản lý**\n\nGhi nhận thu nhập, chi tiêu và các khoản định kỳ.")
+        purpose_cols[1].markdown("**📊 Hiểu rõ**\n\nTheo dõi ngân sách, nợ, tiết kiệm và sức khỏe tài chính.")
+        purpose_cols[2].markdown("**🎯 Chủ động**\n\nLập kế hoạch, dự báo dòng tiền và theo dõi mục tiêu.")
+        st.caption("Lưu ý: FINANCELIFE hỗ trợ quản lý và lập kế hoạch dựa trên dữ liệu bạn nhập; các con số dự báo là ước tính, không phải cam kết về kết quả tài chính.")
+
+        if tx:
+            with st.expander("Xem tổng hợp từ tất cả giao dịch đã ghi nhận"):
+                all_income = float(tdf.loc[tdf["kind"] == "income", "amount"].sum())
+                all_expenses = float(tdf.loc[tdf["kind"] == "expense", "amount"].sum())
                 metrics([
-                    ("Thu nhập đã ghi nhận", money(income), "Tổng các giao dịch thu nhập bạn đã lưu trong tháng."),
-                    ("Chi tiêu đã ghi nhận", money(expenses), "Tổng các giao dịch chi tiêu bạn đã lưu trong tháng."),
-                    ("Dòng tiền thực tế còn lại", money(balance), "Thu nhập ghi nhận trừ chi tiêu ghi nhận."),
-                    ("Mục tiêu tiết kiệm", f"{len(goals)} mục tiêu", "Số mục tiêu bạn đã tạo."),
+                    ("Tổng thu từ trước đến nay", money(all_income), "Tất cả giao dịch thu nhập đã lưu."),
+                    ("Tổng chi từ trước đến nay", money(all_expenses), "Tất cả giao dịch chi tiêu đã lưu."),
+                    ("Chênh lệch lũy kế", money(all_income - all_expenses), "Tổng thu trừ tổng chi từ trước đến nay."),
                 ])
-                st.caption(f"Kỳ báo cáo: {date.today():%m/%Y}. Dữ liệu thực tế chỉ tăng khi bạn lưu từng khoản thu hoặc chi.")
+    except Exception as e:
+        notify_error("Không tải được Tổng quan tài chính", e)
 
-                st.markdown("#### B. Thông tin nền từ hồ sơ cá nhân")
-                if active_profile:
-                    metrics([
-                        ("Thu nhập bình quân/tháng", money(profile_income), "Bạn khai báo trong Hồ sơ cá nhân; dùng làm số mặc định cho công cụ."),
-                        ("Chi phí cố định/tháng", money(profile_fixed_expenses), "Mức dự kiến trong hồ sơ, chưa phải giao dịch đã ghi nhận."),
-                        ("Ngân sách linh hoạt/tháng", money(profile_variable_budget), "Mức dự kiến trong hồ sơ."),
-                        ("Tiết kiệm hiện có", money(profile_savings), "Số dư tiết kiệm bạn khai báo trong hồ sơ."),
-                    ])
-                else:
-                    st.markdown('<div class="fl-callout"><strong>Hoàn thiện hồ sơ cá nhân</strong><br>Chưa có thông tin nền. Hãy khai báo một lần để FINANCELIFE có thể gợi ý dữ liệu phù hợp cho các công cụ.</div>', unsafe_allow_html=True)
-
-                if profile_income > 0 and income == 0 and expenses == 0:
-                    st.markdown('<div class="fl-callout"><strong>Thông tin dự kiến và thực tế được tách riêng</strong><br>Bạn đã khai báo thu nhập trong hồ sơ nhưng chưa ghi nhận giao dịch tháng này. FINANCELIFE không tự cộng số dự kiến vào giao dịch để tránh tính trùng.</div>', unsafe_allow_html=True)
-
-                left, right = st.columns([1.15, .85])
-                with left:
-                    if not month_df.empty:
-                        by_kind = month_df.groupby("kind", as_index=False)["amount"].sum()
-                        by_kind["kind"] = by_kind["kind"].map({"income": "Thu nhập", "expense": "Chi tiêu"}).fillna(by_kind["kind"])
-                        plot_pie(by_kind, "kind", "amount", "Tỷ trọng thu nhập và chi tiêu tháng này")
-                    else:
-                        st.markdown('<div class="fl-callout"><strong>Chưa có giao dịch trong tháng</strong><br>Hãy dùng Nhập giao dịch nhanh để ghi nhận khoản thu hoặc chi đã phát sinh.</div>', unsafe_allow_html=True)
-                with right:
-                    st.markdown("#### Nhận xét nhanh")
-                    if income > 0:
-                        expense_ratio = expenses / income
-                        st.metric("Tỷ lệ chi tiêu / thu nhập thực tế", f"{expense_ratio:.1%}")
-                        if balance < 0:
-                            st.error("Chi tiêu đã ghi nhận cao hơn thu nhập đã ghi nhận trong tháng.")
-                        elif expense_ratio >= .8:
-                            st.warning("Bạn đang sử dụng phần lớn thu nhập đã ghi nhận. Hãy xem lại các khoản chi linh hoạt.")
-                        else:
-                            st.success("Dòng tiền đã ghi nhận đang dương.")
-                    elif profile_income > 0:
-                        st.metric("Tỷ lệ chi tiêu so với thu nhập hồ sơ", f"{expenses / profile_income:.1%}")
-                        st.caption("Chỉ số tạm tính: dùng thu nhập bình quân trong hồ sơ và chi tiêu thực tế đã ghi nhận.")
-                    else:
-                        st.info("Khai báo thu nhập trong Hồ sơ cá nhân hoặc ghi nhận thu nhập để hệ thống tính tỷ lệ.")
-                    if savings_target > 0:
-                        progress = min(savings_saved / savings_target, 1)
-                        st.metric("Tiến độ mục tiêu tiết kiệm", f"{progress:.1%}")
-                        st.progress(progress)
-                    else:
-                        st.caption("Bạn chưa tạo mục tiêu tiết kiệm.")
-
-                st.markdown("#### C. Ngân sách tháng này")
-                if budgets:
-                    planned = sum(safe_float(b.get("planned_amount")) for b in budgets)
-                    budget_categories = {str(b.get("category", "")) for b in budgets}
-                    budgeted_actual = 0.0
-                    if not month_df.empty:
-                        budgeted_actual = float(month_df.loc[
-                            (month_df["kind"] == "expense") & month_df["category"].astype(str).isin(budget_categories),
-                            "amount"
-                        ].sum())
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("Ngân sách đã lập", money(planned))
-                    c2.metric("Đã chi trong danh mục", money(budgeted_actual))
-                    c3.metric("Còn lại", money(planned - budgeted_actual))
-                    if planned > 0:
-                        st.progress(min(budgeted_actual / planned, 1.0))
-                else:
-                    st.markdown('<div class="fl-callout"><strong>Chưa thiết lập ngân sách tháng</strong><br>Vào Ngân sách cá nhân để tạo hạn mức. FINANCELIFE có thể gợi ý mức ban đầu từ hồ sơ của bạn.</div>', unsafe_allow_html=True)
-
-                if not month_df.empty:
-                    st.markdown("#### Giao dịch gần đây")
-                    show = month_df.sort_values("transaction_date", ascending=False).head(8)
-                    cols = [c for c in ["transaction_date", "title", "kind", "category", "amount"] if c in show.columns]
-                    st.dataframe(show[cols], use_container_width=True, hide_index=True)
-                st.markdown('<div class="fl-section-heading"><span class="fl-index">03</span> Thao tác nhanh</div>', unsafe_allow_html=True)
-                st.markdown('<div class="fl-section-sub">Các tác vụ bạn có thể cần thực hiện thường xuyên.</div>', unsafe_allow_html=True)
-                quick_cols = st.columns(3, gap="medium")
-                quick_data = [
-                    ("⚡ Ghi nhận giao dịch", "Thêm khoản thu hoặc chi mới bằng mẫu có sẵn.", "Nhập giao dịch nhanh", "⚡ Smart Transaction Input"),
-                    ("◉ Kiểm tra cảnh báo", "Xem ngân sách, khoản nợ và quỹ dự phòng.", "Xem cảnh báo", "🔔 Financial Alert Center"),
-                    ("▦ Đánh giá tháng", "Nhìn lại kết quả và điều chỉnh kế hoạch tiếp theo.", "Đánh giá tháng", "🗓️ Monthly Auto Review"),
-                ]
-                for col, (title, desc, label, target) in zip(quick_cols, quick_data):
-                    with col:
-                        st.markdown(f'<div class="fl-panel"><div class="fl-panel-title">{title}</div><div class="fl-panel-copy">{desc}</div></div>', unsafe_allow_html=True)
-                        if st.button(label, key="home_action_"+re.sub(r"[^a-zA-Z0-9]+", "_", target), use_container_width=True):
-                            st.session_state.current_page = target
-                            st.rerun()
-                st.markdown('<div class="fl-section-heading"><span class="fl-index">04</span> FINANCELIFE đồng hành cùng bạn</div>', unsafe_allow_html=True)
-                purpose_cols = st.columns(3, gap="medium")
-                purpose_data = [
-                    ("01", "Quản lý", "Ghi nhận thu nhập, chi tiêu và các khoản định kỳ."),
-                    ("02", "Hiểu rõ", "Theo dõi ngân sách, nợ, tiết kiệm và sức khỏe tài chính."),
-                    ("03", "Chủ động", "Lập kế hoạch, dự báo dòng tiền và theo dõi mục tiêu."),
-                ]
-                for col, (num, title, desc) in zip(purpose_cols, purpose_data):
-                    col.markdown(f'<div class="fl-panel"><div class="fl-step-no">{num}</div><div class="fl-panel-title" style="margin-top:8px">{title}</div><div class="fl-panel-copy">{desc}</div></div>', unsafe_allow_html=True)
-                st.caption("Lưu ý: FINANCELIFE hỗ trợ quản lý và lập kế hoạch dựa trên dữ liệu bạn nhập; các con số dự báo là ước tính, không phải cam kết về kết quả tài chính.")
-
-                if tx:
-                    with st.expander("Xem tổng hợp từ tất cả giao dịch đã ghi nhận"):
-                        all_income = float(tdf.loc[tdf["kind"] == "income", "amount"].sum())
-                        all_expenses = float(tdf.loc[tdf["kind"] == "expense", "amount"].sum())
-                        metrics([
-                            ("Tổng thu từ trước đến nay", money(all_income), "Tất cả giao dịch thu nhập đã lưu."),
-                            ("Tổng chi từ trước đến nay", money(all_expenses), "Tất cả giao dịch chi tiêu đã lưu."),
-                            ("Chênh lệch lũy kế", money(all_income - all_expenses), "Tổng thu trừ tổng chi từ trước đến nay."),
-                        ])
-            except Exception as e:
-                notify_error("Không tải được Tổng quan tài chính", e)
-
-        # =========================================================
-        # SMART EXPENSE TRACKER
-        # =========================================================
+# =========================================================
+# SMART EXPENSE TRACKER
+# =========================================================
 elif page in {"💰 Ghi nhận thu nhập", "🧾 Ghi nhận chi tiêu"}:
     is_income = page == "💰 Ghi nhận thu nhập"
     kind = "income" if is_income else "expense"
