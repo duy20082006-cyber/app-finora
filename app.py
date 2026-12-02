@@ -248,23 +248,32 @@ st.table = _fl_table
 # Adapt width arguments across Streamlit versions to avoid TypeError after
 # upgrades (older versions use use_container_width; newer versions use width).
 def fl_data_editor(data=None, *args, **kwargs):
-    native_editor = getattr(st._main, "data_editor")
+    # Use Streamlit's public API. Never monkey-patch st.data_editor and never
+    # inject a theme argument: supported Streamlit versions do not expose it.
+    native_editor = st.data_editor
     kwargs.pop("theme", None)
+
     try:
         import inspect
         params = inspect.signature(native_editor).parameters
     except (TypeError, ValueError):
         params = {}
 
+    # Streamlit versions differ: older versions use use_container_width,
+    # newer versions use width="stretch".
     if "use_container_width" in kwargs and params:
         fill = kwargs.pop("use_container_width")
         if "use_container_width" not in params and "width" in params:
             kwargs.setdefault("width", "stretch" if fill else "content")
 
+    # Drop only arguments unsupported by the installed Streamlit version.
     if params:
-        accepts_extra = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        accepts_extra = any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            for parameter in params.values()
+        )
         if not accepts_extra:
-            kwargs = {k: v for k, v in kwargs.items() if k in params}
+            kwargs = {key: value for key, value in kwargs.items() if key in params}
 
     return native_editor(data, *args, **kwargs)
 
