@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-FINANCELIFE 3.2
+FINLIFE
 Streamlit + Turso Cloud + Personal Profile Code + Rule-based Finance Chatbox + Cloudinary Images
 Run: streamlit run app.py
 """
@@ -31,7 +31,7 @@ pio.templates.default = "plotly_dark"
 # =========================================================
 
 st.set_page_config(
-    page_title="FINANCELIFE 3.2",
+    page_title="FINLIFE",
     page_icon="💸",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -377,7 +377,7 @@ input,textarea,[data-baseweb="select"]>div {background-color:#101d3a!important;c
 
 
 /* =========================================================
-   FINANCELIFE 3.2 — GLOBAL CONTRAST & CONSISTENT UI PATCH
+   FINLIFE — GLOBAL CONTRAST & CONSISTENT UI PATCH
    ========================================================= */
 :root {
   --fl-bg: #080f20;
@@ -642,7 +642,7 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"] {
 
 
 /* =========================================================
-   FINANCELIFE 3.2 — ALERT / MESSAGE CONTRAST HOTFIX
+   FINLIFE — ALERT / MESSAGE CONTRAST HOTFIX
    Streamlit st.info / st.warning / st.success / st.error
    ========================================================= */
 
@@ -778,7 +778,7 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"] {
 
 
 /* =========================================================
-   FINANCELIFE 3.2 — FULL APP READABILITY + SAFE MOTION LAYER
+   FINLIFE — FULL APP READABILITY + SAFE MOTION LAYER
    Targets Streamlit + BaseWeb controls (inputs, date, uploader,
    selectbox, number_input, alerts, tables, sidebar, chat).
    ========================================================= */
@@ -1158,7 +1158,7 @@ html, body, [data-testid="stAppViewContainer"], .stApp {
 
 
 /* =========================================================
-   FINANCELIFE 3.2 — V9 GLOBAL BACKGROUND: NEO FUTURE D
+   FINLIFE — V9 GLOBAL BACKGROUND: NEO FUTURE D
    Aurora + glass-orbit network + financial pulse line.
    Balanced motion; decorative layers never intercept clicks.
    ========================================================= */
@@ -1370,7 +1370,7 @@ html body .stApp [data-testid="stAlert"] span {
 
 
 /* =========================================================
-   FINANCELIFE 3.2 — V3 UI CONSISTENCY PATCH
+   FINLIFE — V3 UI CONSISTENCY PATCH
    Focus states, calendar, legacy login, native tables,
    Plotly, and restrained fintech background animation.
    ========================================================= */
@@ -2663,7 +2663,7 @@ def generate_local_financial_reply(question, profile, transactions, budgets, goa
 
     if any(term in question_norm for term in ["xin chao", "chao ban", "hello", "ban oi"]) or question_norm.strip() in {"hi", "hey"} or question_norm.strip().startswith("hi "):
         return (
-            "Chào bạn! Mình là **Trợ lý tài chính FINANCELIFE**. Mình phân tích dữ liệu bằng công thức và quy tắc có sẵn, không cần API key và không gửi dữ liệu sang dịch vụ AI bên ngoài.\n\n"
+            "Chào bạn! Mình là **Trợ lý tài chính FINLIFE**. Mình phân tích dữ liệu bằng công thức và quy tắc có sẵn, không cần API key và không gửi dữ liệu sang dịch vụ AI bên ngoài.\n\n"
             "Bạn có thể hỏi về tổng quan tài chính, thu nhập, chi tiêu, ngân sách, tiết kiệm, nợ hoặc nghĩa vụ gia đình. Ví dụ: **‘Tháng này tôi chi nhiều nhất vào khoản nào?’**"
         )
 
@@ -2836,7 +2836,7 @@ def profile_code_lookup_key(code):
 
 def _activate_profile(user, code=None):
     st.session_state.user_id = str(user["id"])
-    st.session_state.display_name = (user.get("display_name") or "Người dùng FINANCELIFE").strip()
+    st.session_state.display_name = (user.get("display_name") or "Người dùng FINLIFE").strip()
     st.session_state.authenticated = True
     start_login_session(user["id"])
     st.session_state.current_page = "🏠 Dashboard"
@@ -3185,7 +3185,7 @@ def profile_access_screen():
         st.markdown("""
         <div class="profile-access-hero">
           <div class="eyebrow">SMART PERSONAL FINANCE • YOUR MONEY, YOUR PLAN</div>
-          <h1>FINANCELIFE 3.2</h1>
+          <h1>FINLIFE</h1>
           <p class="lead">Quản lý dòng tiền, xây dựng mục tiêu và đưa ra quyết định tài chính tốt hơn — tất cả trong một không gian cá nhân.</p>
           <div class="hero-bottom"><span class="hero-pill">✦ Theo dõi thu – chi</span><span class="hero-pill">↗ Phân tích dòng tiền</span><span class="hero-pill">◎ Lập kế hoạch cá nhân</span></div>
           <div class="coin one">₫</div><div class="coin two">↗</div><div class="coin three">+</div>
@@ -3201,7 +3201,7 @@ def profile_access_screen():
             <div class="intro-item"><span class="intro-icon">🎯</span><span><b>Tiến gần mục tiêu</b><br>Lập kế hoạch tiết kiệm, theo dõi tiến độ và ưu tiên mục tiêu.</span></div>
             <div class="intro-item"><span class="intro-icon">📈</span><span><b>Hiểu sức khỏe tài chính</b><br>Xem báo cáo, dự báo dòng tiền và nhận gợi ý điều chỉnh.</span></div></div>
             <div class="profile-info-note">🔐 <b>Dữ liệu được lưu trực tuyến theo từng hồ sơ:</b> Khi đăng xuất hoặc đóng trình duyệt, giao dịch và kế hoạch vẫn được giữ nguyên. Dùng lại mã hồ sơ để tiếp tục.</div>
-            <div class="profile-small-note">Bạn chỉ cần tạo hồ sơ một lần. Hãy lưu mã truy cập FINANCELIFE cấp; lần sau chọn “Mở hồ sơ đã có” và nhập mã đó.</div>
+            <div class="profile-small-note">Bạn chỉ cần tạo hồ sơ một lần. Hãy lưu mã truy cập FINLIFE cấp; lần sau chọn “Mở hồ sơ đã có” và nhập mã đó.</div>
             """,unsafe_allow_html=True)
         with right:
             st.markdown("### Bắt đầu sử dụng")
@@ -3291,7 +3291,7 @@ try:
     if not current_user:
         st.session_state.authenticated = False
         st.rerun()
-    st.session_state.display_name = current_user.get("display_name") or st.session_state.get("display_name") or "Người dùng FINANCELIFE"
+    st.session_state.display_name = current_user.get("display_name") or st.session_state.get("display_name") or "Người dùng FINLIFE"
 except Exception as exc:
     st.session_state.authenticated = False
     st.warning("Không mở được hồ sơ hiện tại. Vui lòng nhập lại mã hồ sơ.")
@@ -3349,7 +3349,7 @@ NAV_GROUPS = [
 ]
 
 with st.sidebar:
-    st.markdown("## 💸 FINANCELIFE 3.2")
+    st.markdown("## 💸 FINLIFE")
     st.markdown('<div class="nav-kicker">QUẢN LÝ TÀI CHÍNH CÁ NHÂN</div>', unsafe_allow_html=True)
     st.caption(f"Xin chào, {st.session_state.get('display_name') or 'bạn'}")
     selected_page = st.session_state.get("current_page", "🏠 Dashboard")
@@ -3449,7 +3449,7 @@ if st.session_state.get("profile_code_reveal"):
             st.rerun()
 
 # Compact global context: keep the page focused and make details available on demand.
-st.caption(f"FINANCELIFE 3.2  ·  Xin chào {st.session_state.get('display_name') or 'bạn'}")
+st.caption(f"FINLIFE  ·  Xin chào {st.session_state.get('display_name') or 'bạn'}")
 if active_profile:
     with st.expander("Thông tin hồ sơ đang sử dụng · Xem khi cần", expanded=False):
         st.caption(f"Hồ sơ: {active_profile.get('display_name') or st.session_state.get('display_name')}")
@@ -3501,7 +3501,7 @@ if page in PAGE_GUIDES and page != "📘 Giới thiệu & Hướng dẫn":
     guide_input, guide_result = PAGE_GUIDES[page]
     st.markdown(
         f'<div class="page-guide"><div class="guide-label">Bạn khai báo</div><div>{guide_input}</div>'
-        f'<div class="guide-label" style="margin-top:9px">FINANCELIFE tính toán</div><div><strong>{guide_result}</strong></div></div>',
+        f'<div class="guide-label" style="margin-top:9px">FINLIFE tính toán</div><div><strong>{guide_result}</strong></div></div>',
         unsafe_allow_html=True,
     )
 
@@ -3509,9 +3509,9 @@ if page in PAGE_GUIDES and page != "📘 Giới thiệu & Hướng dẫn":
 # GIỚI THIỆU VÀ HƯỚNG DẪN SỬ DỤNG
 # =========================================================
 if page == "📘 Giới thiệu & Hướng dẫn":
-    heading("FINANCELIFE là gì?", "Ứng dụng giúp mỗi người tự ghi chép và hiểu rõ tình hình tài chính của chính mình.")
+    heading("FINLIFE là gì?", "Ứng dụng giúp mỗi người tự ghi chép và hiểu rõ tình hình tài chính của chính mình.")
     st.markdown("### 1. Mục tiêu của ứng dụng")
-    st.write("FINANCELIFE là sổ quản lý tài chính cá nhân. Mỗi người tạo một hồ sơ cá nhân bằng mã hồ sơ riêng, tự nhập các khoản thu nhập, chi tiêu, ngân sách, khoản nợ và mục tiêu tiết kiệm. Hệ thống chỉ lấy dữ liệu của hồ sơ đang mở để tính toán và đưa ra kết quả tương ứng.")
+    st.write("FINLIFE là sổ quản lý tài chính cá nhân. Mỗi người tạo một hồ sơ cá nhân bằng mã hồ sơ riêng, tự nhập các khoản thu nhập, chi tiêu, ngân sách, khoản nợ và mục tiêu tiết kiệm. Hệ thống chỉ lấy dữ liệu của hồ sơ đang mở để tính toán và đưa ra kết quả tương ứng.")
 
     st.markdown("### 2. Bạn cần nhập những thông tin nào?")
     input_sections = [
@@ -3551,7 +3551,7 @@ if page == "📘 Giới thiệu & Hướng dẫn":
 
     st.markdown("### 5. Dữ liệu cá nhân được tách như thế nào?")
     st.info("Ví dụ: hồ sơ A chỉ nhìn thấy giao dịch, ngân sách và mục tiêu do A nhập. Hồ sơ B chỉ nhìn thấy dữ liệu do B nhập. Khi mở hồ sơ, hệ thống lấy user_id tương ứng để lọc dữ liệu trước khi hiển thị hoặc tính toán.")
-    st.caption("Luồng xử lý: Người dùng nhập dữ liệu → Streamlit nhận dữ liệu → Python tính toán theo user_id → Turso lưu trữ → FINANCELIFE hiển thị kết quả riêng cho hồ sơ đó.")
+    st.caption("Luồng xử lý: Người dùng nhập dữ liệu → Streamlit nhận dữ liệu → Python tính toán theo user_id → Turso lưu trữ → FINLIFE hiển thị kết quả riêng cho hồ sơ đó.")
 
     st.markdown("### 6. Công nghệ sử dụng")
     tech = [
@@ -3576,7 +3576,7 @@ if page == "📘 Giới thiệu & Hướng dẫn":
         if USE_TURSO else
         "Dữ liệu hiện được lưu trong SQLite cục bộ của môi trường đang chạy; hãy cấu hình Turso Cloud nếu cần lưu bền vững trên Streamlit Community Cloud."
     )
-    st.info("FINANCELIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo hồ sơ riêng bằng mã truy cập và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của hồ sơ đang mở, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. " + storage_description + " Mỗi hồ sơ chỉ xem được dữ liệu của chính mình.")
+    st.info("FINLIFE là ứng dụng quản lý tài chính cá nhân được xây dựng bằng Python và Streamlit. Mỗi người tạo hồ sơ riêng bằng mã truy cập và tự nhập hồ sơ, thu nhập, chi tiêu, ngân sách và mục tiêu tiết kiệm. Dựa trên dữ liệu của hồ sơ đang mở, hệ thống tự động tổng hợp thu – chi, so sánh ngân sách với chi tiêu thực tế, tính số tiền còn lại và đưa ra nhận xét tài chính. " + storage_description + " Mỗi hồ sơ chỉ xem được dữ liệu của chính mình.")
     st.caption("Cả mục Phân tích tài chính và Chatbox trợ lý tài chính đều xử lý dữ liệu bằng công thức/quy tắc Python tích hợp sẵn. Chatbox không phải mô hình AI tạo sinh, không cần API key và không gửi dữ liệu ra dịch vụ bên ngoài.")
 
 # =========================================================
@@ -3710,6 +3710,17 @@ def analytics_fetch_all(table, batch_size=1000):
 
 
 def analytics_excel_bytes(sheets):
+    # XlsxWriter is declared explicitly in requirements.txt.
+    # This guard gives a useful deployment hint if Streamlit Cloud has not rebuilt
+    # the environment after requirements.txt was updated.
+    try:
+        import xlsxwriter  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            "Thiếu thư viện XlsxWriter. Hãy cập nhật requirements.txt lên GitHub "
+            "và chọn Reboot app trên Streamlit Cloud để cài đặt lại dependencies."
+        ) from exc
+
     output = BytesIO()
     with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
         for sheet_name, frame in sheets.items():
@@ -3736,10 +3747,10 @@ if page == "🏠 Dashboard":
         '<div class="neon-card dashboard-hero" style="margin-bottom:16px;padding:26px 28px;position:relative;overflow:hidden">'
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">'
         '<div style="max-width:760px">'
-        '<div class="neon-kicker">FINANCELIFE 3.2 · PERSONAL FINANCE MANAGEMENT</div>'
+        '<div class="neon-kicker">FINLIFE · PERSONAL FINANCE MANAGEMENT</div>'
         '<div class="neon-value neon-glow" style="font-size:clamp(27px,4vw,40px);margin:8px 0">Chào mừng quay trở lại!</div>'
         '<div style="color:#d8e8ff;font-size:17px;font-weight:650">Chào ' + html.escape(str(display_name)) + ' 👋</div>'
-        '<div style="color:#a9c5e9;font-size:14px;line-height:1.7;margin-top:8px">FINANCELIFE giúp bạn quản lý thu nhập, kiểm soát chi tiêu, lập ngân sách và xây dựng kế hoạch tài chính cá nhân từ chính dữ liệu bạn cung cấp.</div>'
+        '<div style="color:#a9c5e9;font-size:14px;line-height:1.7;margin-top:8px">FINLIFE giúp bạn quản lý thu nhập, kiểm soát chi tiêu, lập ngân sách và xây dựng kế hoạch tài chính cá nhân từ chính dữ liệu bạn cung cấp.</div>'
         '</div><div style="font-size:64px;filter:drop-shadow(0 0 20px rgba(70,210,255,.55))">💠</div></div>'
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">'
         '<span class="neon-chip">✦ Theo dõi tài chính</span><span class="neon-chip">⌁ Phân tích dòng tiền</span><span class="neon-chip">◎ Lập kế hoạch cá nhân</span>'
@@ -3799,7 +3810,7 @@ if page == "🏠 Dashboard":
             st.warning("Chưa có hồ sơ nền. Chọn Hồ sơ cá nhân để khai báo một lần.")
 
         if profile_income > 0 and income == 0 and expenses == 0:
-            st.info("Bạn đã khai báo thu nhập trong hồ sơ, nhưng chưa ghi nhận giao dịch thực tế trong tháng. FINANCELIFE không tự cộng số dự kiến vào giao dịch để tránh tính trùng.")
+            st.info("Bạn đã khai báo thu nhập trong hồ sơ, nhưng chưa ghi nhận giao dịch thực tế trong tháng. FINLIFE không tự cộng số dự kiến vào giao dịch để tránh tính trùng.")
 
         left, right = st.columns([1.15, .85])
         with left:
@@ -3849,7 +3860,7 @@ if page == "🏠 Dashboard":
             if planned > 0:
                 st.progress(min(budgeted_actual / planned, 1.0))
         else:
-            st.info("Bạn chưa lưu ngân sách cho tháng này. Vào Ngân sách cá nhân; FINANCELIFE sẽ gợi ý mức ban đầu từ hồ sơ của bạn.")
+            st.info("Bạn chưa lưu ngân sách cho tháng này. Vào Ngân sách cá nhân; FINLIFE sẽ gợi ý mức ban đầu từ hồ sơ của bạn.")
 
         if not month_df.empty:
             st.markdown("#### Giao dịch gần đây")
@@ -3873,12 +3884,12 @@ if page == "🏠 Dashboard":
             st.caption("Xem kết quả và điều chỉnh kế hoạch tháng sau.")
             if st.button("Đánh giá tháng", key="home_review", use_container_width=True):
                 st.session_state.current_page = "🗓️ Monthly Auto Review"; st.rerun()
-        st.markdown("#### FINANCELIFE giúp bạn làm gì?")
+        st.markdown("#### FINLIFE giúp bạn làm gì?")
         purpose_cols = st.columns(3)
         purpose_cols[0].markdown("**💰 Quản lý**\n\nGhi nhận thu nhập, chi tiêu và các khoản định kỳ.")
         purpose_cols[1].markdown("**📊 Hiểu rõ**\n\nTheo dõi ngân sách, nợ, tiết kiệm và sức khỏe tài chính.")
         purpose_cols[2].markdown("**🎯 Chủ động**\n\nLập kế hoạch, dự báo dòng tiền và theo dõi mục tiêu.")
-        st.caption("Lưu ý: FINANCELIFE hỗ trợ quản lý và lập kế hoạch dựa trên dữ liệu bạn nhập; các con số dự báo là ước tính, không phải cam kết về kết quả tài chính.")
+        st.caption("Lưu ý: FINLIFE hỗ trợ quản lý và lập kế hoạch dựa trên dữ liệu bạn nhập; các con số dự báo là ước tính, không phải cam kết về kết quả tài chính.")
 
         if tx:
             with st.expander("Xem tổng hợp từ tất cả giao dịch đã ghi nhận"):
@@ -4132,7 +4143,7 @@ elif page == "📚 Lịch sử thu – chi":
 # PERSONAL MONTHLY BUDGET
 # =========================================================
 elif page == "📊 Ngân sách cá nhân":
-    heading("Ngân sách cá nhân theo tháng", "FINANCELIFE lấy thu nhập, chi phí cố định và ngân sách linh hoạt từ Hồ sơ cá nhân để gợi ý hạn mức ban đầu. Bạn chỉ cần kiểm tra và điều chỉnh.")
+    heading("Ngân sách cá nhân theo tháng", "FINLIFE lấy thu nhập, chi phí cố định và ngân sách linh hoạt từ Hồ sơ cá nhân để gợi ý hạn mức ban đầu. Bạn chỉ cần kiểm tra và điều chỉnh.")
     month_date = fl_date_picker("Tháng áp dụng", date.today().replace(day=1), "personal_budget_month")
     budget_month = month_date.strftime("%Y-%m")
     categories = ["Ăn uống", "Nhà ở", "Di chuyển", "Mua sắm", "Giải trí", "Sức khỏe", "Giáo dục", "Hóa đơn", "Du lịch", "Hỗ trợ gia đình", "Khác"]
@@ -4458,7 +4469,7 @@ elif page == "🤖 Phân tích tình hình tài chính":
         "Tổng hợp hồ sơ cá nhân và giao dịch đã ghi nhận. Các kết quả được ghi rõ nguồn dữ liệu để bạn dễ đối chiếu."
     )
     st.info(
-        "FINANCELIFE chỉ phân tích những thông tin bạn đã khai báo hoặc ghi nhận. "
+        "FINLIFE chỉ phân tích những thông tin bạn đã khai báo hoặc ghi nhận. "
         "Khi dữ liệu chưa đủ, hệ thống sẽ thông báo thay vì tự kết luận hoặc đưa ra khuyến nghị thiếu căn cứ."
     )
     try:
@@ -4614,7 +4625,7 @@ elif page == "🤖 Phân tích tình hình tài chính":
         st.markdown("### Việc nên làm tiếp theo")
         next_steps = []
         if not has_90_day_history:
-            next_steps.append("Tiếp tục nhập các khoản thu và chi thực tế. Khi dữ liệu trải dài đủ 90 ngày, FINANCELIFE mới hiển thị xu hướng chi tiêu theo danh mục.")
+            next_steps.append("Tiếp tục nhập các khoản thu và chi thực tế. Khi dữ liệu trải dài đủ 90 ngày, FINLIFE mới hiển thị xu hướng chi tiêu theo danh mục.")
         if monthly_income <= 0:
             next_steps.append("Bổ sung thu nhập bình quân trong Hồ sơ cá nhân để hệ thống có cơ sở tính tỷ lệ ngân sách.")
         elif monthly_surplus <= 0:
@@ -4711,7 +4722,7 @@ elif page == "💬 Trợ lý tài chính":
         else:
             with st.chat_message("assistant"):
                 st.markdown(
-                    "Xin chào! Mình là trợ lý tài chính của FINANCELIFE. "
+                    "Xin chào! Mình là trợ lý tài chính của FINLIFE. "
                     "Bạn có thể hỏi về tổng quan tài chính, thu nhập, chi tiêu, ngân sách, tiết kiệm, nợ, quỹ dự phòng hoặc các khoản hỗ trợ gia đình.\n\n"
                     "Ví dụ: **Tháng này tôi chi nhiều nhất vào khoản nào?**"
                 )
@@ -5569,7 +5580,7 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
     st.caption("Thông tin hồ sơ chỉ phục vụ phân tích cho hồ sơ cá nhân hiện tại.")
 
 st.divider()
-st.caption("FINANCELIFE • Quản lý tài chính cá nhân • Streamlit + Turso Cloud (khi đã cấu hình Secrets)")
+st.caption("FINLIFE • Quản lý tài chính cá nhân • Streamlit + Turso Cloud (khi đã cấu hình Secrets)")
 
 st.markdown("""
 <style>
