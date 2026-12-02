@@ -5517,9 +5517,10 @@ elif page == "⚙️ Hồ sơ & Tài khoản" or page == "👤 Hồ sơ tài ch�
             goal_horizon=st.selectbox("Thời hạn mục tiêu",["Chưa chọn","Dưới 1 năm","1–3 năm","3–5 năm","Trên 5 năm"],index=["Chưa chọn","Dưới 1 năm","1–3 năm","3–5 năm","Trên 5 năm"].index(profile.get("goal_horizon") or "Chưa chọn"))
         with c2:
             risk_profile=st.selectbox("Khẩu vị rủi ro",["Chưa chọn","Thận trọng","Cân bằng","Tăng trưởng"],index=["Chưa chọn","Thận trọng","Cân bằng","Tăng trưởng"].index(profile.get("risk_profile") or "Chưa chọn"))
-        st.markdown("#### 5. Ảnh cá nhân và ghi chú")
-        avatar=st.file_uploader("Ảnh đại diện (PNG/JPG/WEBP)",type=["png","jpg","jpeg","webp"])
-        profile_note=st.text_area("Thông tin bổ sung (không bắt buộc)",value=profile.get("profile_note",""),placeholder="Ví dụ: thu nhập thường tăng vào cuối năm, đang tiết kiệm để học thêm...")
+        st.markdown("#### 5. Ảnh cá nhân và ghi chú (không bắt buộc)")
+        st.caption("Bạn có thể bỏ qua toàn bộ mục này và vẫn lưu hồ sơ bình thường. Ảnh đại diện và ghi chú đều không bắt buộc.")
+        avatar=st.file_uploader("Ảnh đại diện (không bắt buộc · PNG/JPG/WEBP)",type=["png","jpg","jpeg","webp"],accept_multiple_files=False)
+        profile_note=st.text_area("Thông tin bổ sung (không bắt buộc)",value=profile.get("profile_note",""),placeholder="Bạn có thể để trống mục này...")
         save=st.form_submit_button("Lưu hồ sơ tài chính",type="primary",use_container_width=True)
     if save:
         try:
