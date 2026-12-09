@@ -2335,124 +2335,86 @@ def db_select(table, columns="*", filters=None, order=None, limit=500):
     return db_execute(query, values, "all")
 
 
-def db_select_all(table, columns="*", filters=None, order=None, batch_size=1000):
-    """Read all matching rows in bounded SQL pages; personal tables stay user-scoped."""
-    if table not in ALLOWED_TABLES:
-        raise ValueError("Bảng dữ liệu không được phép.")
-    if columns == "*":
-        select_sql = "*"
-    else:
-        col_names = [x.strip() for x in columns.split(",")]
-        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x) for x in col_names):
-            raise ValueError("Tên cột không hợp lệ.")
-        select_sql = ", ".join(f'"{x}"' for x in col_names)
-
-    clauses, base_values = [], []
-    if table in PERSONAL_TABLES:
-        clauses.append('"user_id" = ?')
-        base_values.append(require_authenticated_user())
-    for method, args in (filters or []):
-        if method != "eq" or len(args) != 2:
-            raise ValueError("Bộ lọc chỉ hỗ trợ phép so sánh bằng.")
-        col, value = args
-        if not isinstance(col, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", col):
-            raise ValueError("Tên cột lọc không hợp lệ.")
-        clauses.append(f'"{col}" = ?')
-        base_values.append(value)
-
-    query = f'SELECT {select_sql} FROM "{table}"'
-    if clauses:
-        query += " WHERE " + " AND ".join(clauses)
-    if order:
-        col, desc = order
-        if not isinstance(col, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", col):
-            raise ValueError("Tên cột sắp xếp không hợp lệ.")
-        query += f' ORDER BY "{col}" {"DESC" if desc else "ASC"}'
-    else:
-        query += ' ORDER BY "id" ASC'
-
-    page_size = max(1, min(int(batch_size), 2000))
-    results, offset = [], 0
-    while True:
-        batch = db_execute(query + " LIMIT ? OFFSET ?", base_values + [page_size, offset], "all") or []
-        results.extend(batch)
-        if len(batch) < page_size:
-            break
-        offset += page_size
-    return results
-
-
 def db_insert(table, payload):
-    """Insert a row while deriving ownership from the authenticated session."""
+    """Insert a row while enforcing ownership before building SQL parameters."""
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
     if not isinstance(payload, dict) or not payload:
         raise ValueError("Dữ liệu thêm đang trống hoặc không hợp lệ.")
 
-    # Copy first, then enforce ownership, and only then build SQL columns.
-    # This keeps the caller's dictionary untouched and prevents placeholder mismatch.
-    data = dict(payload)
+    safe_payload = dict(payload)
     if table in PERSONAL_TABLES:
         current_uid = require_authenticated_user()
-        supplied_uid = data.get("user_id")
+        supplied_uid = safe_payload.get("user_id")
         if supplied_uid is not None and str(supplied_uid) != current_uid:
             raise PermissionError("Không thể tạo dữ liệu cho tài khoản khác.")
-        data["user_id"] = current_uid
-    elif table != "users" and "user_id" in data:
-        raise PermissionError("Không được phép tạo dữ liệu ở bảng này.")
+        safe_payload["user_id"] = current_uid
+    elif table == "users":
+        # Public profile creation is the only unauthenticated insert path.
+        # The app only supplies the generated profile lookup key and display data.
+        allowed_user_fields = {"email", "password_hash", "display_name"}
+        if set(safe_payload) - allowed_user_fields:
+            raise PermissionError("Trường dữ liệu người dùng không được phép.")
+    else:
+        if "user_id" in safe_payload:
+            raise PermissionError("Không được phép tạo dữ liệu ở bảng này.")
 
-    cols = list(data.keys())
-    if any(not isinstance(c, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
+    cols = list(safe_payload.keys())
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
         raise ValueError("Tên cột không hợp lệ.")
     quoted_cols = ", ".join(f'"{c}"' for c in cols)
     placeholders = ", ".join("?" for _ in cols)
     query = f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders}) RETURNING *'
-    values = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in data.values()]
+    values = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+              for v in safe_payload.values()]
     row = db_execute(query, values, "one")
     return [row] if row else []
 
 
 def db_update(table, row_id, payload):
-    """Update a row without allowing callers to change its owner."""
+    """Update a row after enforcing ownership and normalizing the update fields."""
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
     if not isinstance(payload, dict) or not payload:
         raise ValueError("Dữ liệu cập nhật không hợp lệ.")
 
-    data = dict(payload)
-    if table == "users":
-        where_sql = "id = ?"
-        where_vals = [row_id]
-    elif table in PERSONAL_TABLES:
+    safe_payload = dict(payload)
+    if table in PERSONAL_TABLES:
         current_uid = require_authenticated_user()
-        supplied_uid = data.get("user_id")
+        supplied_uid = safe_payload.get("user_id")
         if supplied_uid is not None and str(supplied_uid) != current_uid:
             raise PermissionError("Không thể chuyển dữ liệu sang hồ sơ khác.")
-        # Ownership is enforced in WHERE; never update user_id itself.
-        data.pop("user_id", None)
-        if not data:
-            raise ValueError("Không có trường hợp lệ để cập nhật.")
-        where_sql = "id = ? AND user_id = ?"
+        # user_id is immutable through this helper; ownership is enforced in WHERE.
+        safe_payload.pop("user_id", None)
+        where_sql = 'id = ? AND user_id = ?'
         where_vals = [row_id, current_uid]
+    elif table == "users":
+        current_uid = require_authenticated_user()
+        if str(row_id) != current_uid:
+            raise PermissionError("Không thể cập nhật hồ sơ người dùng khác.")
+        allowed_user_fields = {"display_name"}
+        if set(safe_payload) - allowed_user_fields:
+            raise PermissionError("Không được phép cập nhật trường xác thực người dùng.")
+        where_sql = 'id = ?'
+        where_vals = [row_id]
     else:
         raise PermissionError("Không được phép cập nhật bảng này.")
 
-    cols = list(data.keys())
-    if any(not isinstance(c, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
-        raise ValueError("Tên cột cập nhật không hợp lệ.")
+    cols = list(safe_payload.keys())
+    if not cols or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", c) for c in cols):
+        raise ValueError("Dữ liệu cập nhật không hợp lệ.")
     sets = ", ".join(f'"{c}" = ?' for c in cols)
     query = f'UPDATE "{table}" SET {sets} WHERE {where_sql} RETURNING *'
-    vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in data.values()]
+    vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+            for v in safe_payload.values()]
     row = db_execute(query, vals + where_vals, "one")
     return [row] if row else []
-
 
 def db_delete(table, row_id):
     if table not in ALLOWED_TABLES:
         raise ValueError("Bảng dữ liệu không được phép.")
     if table == "users":
-        where = "id = ?"
-        params = [row_id]
+        raise PermissionError("Không hỗ trợ xóa tài khoản qua hàm dữ liệu chung.")
     elif table in PERSONAL_TABLES:
         where = "id = ? AND user_id = ?"
         params = [row_id, require_authenticated_user()]
@@ -3654,7 +3616,7 @@ if page == "📘 Giới thiệu & Hướng dẫn":
 # =========================================================
 if page == "🧭 Kế hoạch tài chính tổng hợp":
     heading("Kế hoạch tài chính của tôi", "Một trang tổng hợp từ hồ sơ và dữ liệu đã nhập. Đây là kế hoạch tham khảo, có thể điều chỉnh theo thực tế.")
-    tx = db_select_all("transactions", order=("transaction_date", True))
+    tx = db_select("transactions", order=("transaction_date", True), limit=2000)
     debts = db_select("debt_accounts", limit=300)
     goals = db_select("goals", limit=300)
     month = date.today().strftime("%Y-%m")
@@ -3762,10 +3724,21 @@ elif page == "🔁 Thu chi định kỳ":
 # Uses the active profile's existing user_id; no schema migration.
 # =========================================================
 def analytics_fetch_all(table, batch_size=1000):
-    """Read all rows for one personal table, using the shared user-scoped pager."""
+    """Fetch all rows for the authenticated profile in bounded pages."""
     if table not in PERSONAL_TABLES:
         raise PermissionError("Analytics chỉ được đọc các bảng dữ liệu cá nhân.")
-    return db_select_all(table, batch_size=batch_size)
+    current_uid = require_authenticated_user()
+    rows, offset = [], 0
+    while True:
+        batch = db_execute(
+            f'SELECT * FROM "{table}" WHERE user_id = ? ORDER BY id LIMIT ? OFFSET ?',
+            [current_uid, int(batch_size), int(offset)], "all"
+        ) or []
+        rows.extend(batch)
+        if len(batch) < batch_size:
+            break
+        offset += batch_size
+    return rows
 
 
 
@@ -3807,7 +3780,7 @@ if page == "🏠 Dashboard":
     st.markdown("### Bức tranh tài chính của bạn")
     heading("Tổng quan tài chính tháng này", "Các chỉ số bên dưới giúp bạn hiểu tháng này mình đã thu bao nhiêu, chi bao nhiêu và còn lại bao nhiêu. Số liệu hồ sơ là dự kiến; giao dịch đã lưu là thực tế.")
     try:
-        tx = db_select_all("transactions", order=("transaction_date", True))
+        tx = db_select("transactions", order=("transaction_date", True), limit=2000)
         goals = db_select("goals", order=("created_at", True))
         budgets = db_select("budgets", filters=[("eq", ("budget_month", current_month))], limit=300)
         tdf = pd.DataFrame(tx)
@@ -4144,7 +4117,7 @@ elif page in {"💰 Ghi nhận thu nhập", "🧾 Ghi nhận chi tiêu"}:
 elif page == "📚 Lịch sử thu – chi":
     heading("Lịch sử thu – chi của tôi", "Xem tất cả các giao dịch bạn đã tự nhập. Bạn có thể lọc theo loại và theo tháng.")
     try:
-        rows = db_select_all("transactions", order=("transaction_date", True))
+        rows = db_select("transactions", order=("transaction_date", True), limit=2000)
         if rows:
             df = pd.DataFrame(rows)
             df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0)
@@ -4264,7 +4237,7 @@ elif page == "📊 Ngân sách cá nhân":
 
         st.markdown("#### 2. So sánh với chi tiêu thực tế")
         saved_budgets = db_select("budgets", filters=[("eq", ("budget_month", budget_month))], order=("category", False), limit=300)
-        all_tx = db_select_all("transactions", filters=[("eq", ("kind", "expense"))], order=("transaction_date", True))
+        all_tx = db_select("transactions", filters=[("eq", ("kind", "expense"))], order=("transaction_date", True), limit=2000)
         actual_by_category = {}
         for tx_row in all_tx:
             if str(tx_row.get("transaction_date", "")).startswith(budget_month):
@@ -4801,7 +4774,7 @@ elif page == "💬 Trợ lý tài chính":
 elif page == "💠 Financial Health Score":
     heading("Financial Health Score", "Điểm sức khỏe tài chính 0–100 được tính minh bạch từ dữ liệu của hồ sơ hiện tại.")
     try:
-        tx_rows = db_select_all("transactions", order=("transaction_date", True))
+        tx_rows = db_select("transactions", order=("transaction_date", True), limit=2000)
         debts = db_select("debt_accounts", order=("created_at", False), limit=300)
         budgets_now = db_select("budgets", filters=[("eq", ("budget_month", date.today().strftime("%Y-%m")))], limit=300)
         df = pd.DataFrame(tx_rows)
@@ -4854,7 +4827,7 @@ elif page == "💠 Financial Health Score":
 elif page == "🔮 Cashflow Forecast":
     heading("Dự báo dòng tiền 6 tháng", "Dự báo tham khảo từ trung bình giao dịch gần đây hoặc thông tin nền trong hồ sơ.")
     try:
-        tx_rows=db_select_all("transactions",order=("transaction_date",True))
+        tx_rows=db_select("transactions",order=("transaction_date",True),limit=2000)
         df=pd.DataFrame(tx_rows)
         if not df.empty:
             df["amount"]=pd.to_numeric(df["amount"],errors="coerce").fillna(0)
@@ -4966,7 +4939,7 @@ elif page == "📑 Monthly Report":
     heading("Báo cáo tài chính hàng tháng", "Tổng hợp giao dịch thực tế, ngân sách và tiến độ mục tiêu trong tháng bạn chọn.")
     report_month=fl_date_picker("Chọn tháng báo cáo", date.today().replace(day=1), "monthly_report_month").strftime("%Y-%m")
     try:
-        rows=db_select_all("transactions",order=("transaction_date",True))
+        rows=db_select("transactions",order=("transaction_date",True),limit=2000)
         df=pd.DataFrame(rows)
         if not df.empty:
             df["amount"]=pd.to_numeric(df["amount"],errors="coerce").fillna(0)
@@ -5368,7 +5341,7 @@ elif page == "🔔 Financial Alert Center":
     today = date.today(); month_key = today.strftime("%Y-%m")
     alerts = []
     try:
-        txs = db_select_all("transactions")
+        txs = db_select("transactions", limit=2000)
         budgets_now = db_select("budgets", filters=[("eq", ("budget_month", month_key))], limit=500)
         debt_rows = db_select("debt_accounts", limit=500)
         df = pd.DataFrame(txs)
@@ -5423,7 +5396,7 @@ elif page == "🎯 Goal Priority Planner":
     heading("Ưu tiên mục tiêu tài chính", "FINANCELIFE gợi ý thứ tự dựa trên thời hạn, tiến độ và dòng tiền. Đây là gợi ý hỗ trợ ra quyết định, bạn có thể thay đổi thứ tự theo hoàn cảnh thực tế.")
     try:
         goals = db_select("goals", order=("due_date", False), limit=500)
-        txs = db_select_all("transactions")
+        txs = db_select("transactions", limit=2000)
         txdf = pd.DataFrame(txs)
         this_month = date.today().strftime("%Y-%m")
         if not txdf.empty:
@@ -5468,7 +5441,7 @@ elif page == "🎯 Goal Priority Planner":
 elif page == "🗓️ Monthly Auto Review":
     heading("Đánh giá tài chính tháng", "Tự động tổng kết tháng hiện tại, so sánh với tháng trước và đưa ra gợi ý điều chỉnh. Báo cáo chỉ dựa trên giao dịch thực tế đã lưu.")
     try:
-        rows=db_select_all("transactions",order=("transaction_date",True))
+        rows=db_select("transactions",order=("transaction_date",True),limit=2000)
         df=pd.DataFrame(rows)
         current=date.today().replace(day=1)
         previous=(current-timedelta(days=1)).replace(day=1)
