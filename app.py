@@ -15,6 +15,7 @@ import secrets
 import hashlib
 import unicodedata
 from datetime import date, datetime, timedelta
+from io import BytesIO
 
 import pandas as pd
 from pandas.io.formats.style import Styler as _PandasStyler
@@ -3717,6 +3718,32 @@ def analytics_fetch_all(table, batch_size=1000):
     return rows
 
 
+def analytics_excel_bytes(sheets):
+    # XlsxWriter is declared explicitly in requirements.txt.
+    # This guard gives a useful deployment hint if Streamlit Cloud has not rebuilt
+    # the environment after requirements.txt was updated.
+    try:
+        import xlsxwriter  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            "Thiếu thư viện XlsxWriter. Hãy cập nhật requirements.txt lên GitHub "
+            "và chọn Reboot app trên Streamlit Cloud để cài đặt lại dependencies."
+        ) from exc
+
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
+        for sheet_name, frame in sheets.items():
+            frame.to_excel(writer, sheet_name=sheet_name[:31], index=False)
+            ws = writer.sheets[sheet_name[:31]]
+            ws.freeze_panes(1, 0)
+            if len(frame.columns):
+                ws.autofilter(0, 0, max(len(frame), 1), len(frame.columns)-1)
+                for col_idx, col in enumerate(frame.columns):
+                    sample = [len(str(x)) for x in frame[col].head(100).fillna("").tolist()]
+                    width = min(max([len(str(col))] + sample + [12]) + 2, 34)
+                    ws.set_column(col_idx, col_idx, width)
+    return output.getvalue()
+
 
 
 # =========================================================
@@ -4006,13 +4033,16 @@ if page == "🏠 Dashboard":
             st.markdown("#### Trung tâm xuất báo cáo")
             summary_rows = [("Tổng thu", money(a_income)), ("Tổng chi", money(a_expense)), ("Dòng tiền ròng", money(a_net)), ("Tỷ lệ tiết kiệm", f"{a_saving_rate:.1%}" if a_income>0 else "N/A"), ("Tiết kiệm hồ sơ", money(profile_savings)), ("Dư nợ", money(a_debt_total)), ("Giao dịch", f"{len(a_tx):,}")]
             summary_df = pd.DataFrame(summary_rows, columns=["Chỉ số", "Giá trị"])
-            st.download_button(
-                "Tải CSV giao dịch",
-                a_tx.to_csv(index=False).encode("utf-8-sig"),
-                "finlife_analytics_transactions.csv",
-                "text/csv",
-                use_container_width=True,
-            )
+            report_sheets = {"Tong quan":summary_df, "Giao dich":a_tx.drop(columns=["month"], errors="ignore") if not a_tx.empty else pd.DataFrame(columns=["transaction_date","kind","amount","category"]), "Chi tieu":a_exp_cat, "Theo thang":a_monthly, "Du bao":forecast_df}
+            e1,e2 = st.columns(2)
+            with e1:
+                st.download_button("Tải CSV giao dịch", a_tx.to_csv(index=False).encode("utf-8-sig"), "financelife_analytics_transactions.csv", "text/csv", use_container_width=True)
+            with e2:
+                try:
+                    excel_data = analytics_excel_bytes(report_sheets)
+                    st.download_button("Tải Excel", excel_data, "financelife_analytics_report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+                except Exception as export_exc:
+                    st.error(f"Chưa tạo được Excel: {export_exc}")
     except Exception as e:
         notify_error("Không tải được Tổng quan tài chính", e)
 
